@@ -12,16 +12,20 @@ fi
 cd "$ROOT"
 export IMAGE_TAG="${IMAGE_TAG:-${GITHUB_SHA:-latest}}"
 
+load_env_file() {
+  # .env secrets (base64/JWT) may contain '$'; avoid nounset errors while sourcing
+  set -a
+  set +u
+  # shellcheck disable=SC1090
+  source "$1"
+  set -u
+  set +a
+}
+
 if [[ -f ".env.${ENV_NAME}" ]]; then
-  set -a
-  # shellcheck disable=SC1090
-  source ".env.${ENV_NAME}"
-  set +a
+  load_env_file ".env.${ENV_NAME}"
 elif [[ -f ".env" ]]; then
-  set -a
-  # shellcheck disable=SC1090
-  source ".env"
-  set +a
+  load_env_file ".env"
 fi
 
 if [[ -n "${MSSQL_SA_PASSWORD:-}" ]]; then
