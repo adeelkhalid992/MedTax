@@ -13,12 +13,25 @@ cd "$ROOT"
 export IMAGE_TAG="${IMAGE_TAG:-${GITHUB_SHA:-latest}}"
 
 load_env_file() {
-  # .env secrets (base64/JWT) may contain '$'; avoid nounset errors while sourcing
+  # Parse KEY=value literally (no bash expansion). Unquoted secrets may contain $, $(...), etc.
+  local file="$1" line key val
   set -a
-  set +u
-  # shellcheck disable=SC1090
-  source "$1"
-  set -u
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line%$'\r'}"
+    [[ -z "$line" || "$line" =~ ^[[:space:]]*# ]] && continue
+    [[ "$line" != *=* ]] && continue
+    key="${line%%=*}"
+    val="${line#*=}"
+    key="${key#"${key%%[![:space:]]*}"}"
+    key="${key%"${key##*[![:space:]]}"}"
+    if [[ "$val" =~ ^\"(.*)\"$ ]]; then
+      val="${BASH_REMATCH[1]}"
+    elif [[ "$val" =~ ^\'(.*)\'$ ]]; then
+      val="${BASH_REMATCH[1]}"
+    fi
+    printf -v "$key" '%s' "$val"
+    export "$key"
+  done < "$file"
   set +a
 }
 
