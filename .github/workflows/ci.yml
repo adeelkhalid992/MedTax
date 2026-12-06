@@ -1,10 +1,10 @@
-# Copy to repo root when pushing medtax as its own GitHub repository.
 name: MedTax CI
 
 on:
   push:
     branches: [main, develop]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   build-test:
