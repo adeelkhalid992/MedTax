@@ -18,4 +18,4 @@ fi
 
 : "${MSSQL_SA_PASSWORD:?Set MSSQL_SA_PASSWORD or configure ${INFRA_DIR}/shared/.env}"
 
-exec MSSQL_SA_PASSWORD="$MSSQL_SA_PASSWORD" "$BACKUP_SH" medtax
+exec env MSSQL_SA_PASSWORD="$MSSQL_SA_PASSWORD" bash "$BACKUP_SH" medtax
