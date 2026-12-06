@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Back up MedTax_Staging via shared erp-sqlserver (amlogics-platform).
+# Back up MedTax_Staging via shared erp-sqlserver (3m-platform).
 set -euo pipefail
 
 INFRA_DIR="${AMLOGICS_INFRA_DIR:-/opt/apps/infrastructure}"
