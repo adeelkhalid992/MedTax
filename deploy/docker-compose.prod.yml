@@ -4,6 +4,7 @@ x-common-env: &common-env
   ASPNETCORE_ENVIRONMENT: Staging
   ConnectionStrings__Default: ${SQL_CONNECTION}
   Jwt__SigningKey: ${JWT_SIGNING_KEY}
+  Security__CnicEncryption__KeyBase64: ${SECURITY_CNIC_KEY_BASE64}
   Cors__AllowedOrigins__0: https://${MEDTAX_DOMAIN}
   OpenTelemetry__OtlpEndpoint: ${OTLP_ENDPOINT:-http://erp-otel-collector:4317}
   OpenTelemetry__Environment: staging
