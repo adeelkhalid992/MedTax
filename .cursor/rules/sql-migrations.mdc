@@ -1,0 +1,72 @@
+---
+description: SQL Server migration authoring, RLS, and Dapper alignment
+globs: "database/**/*.sql"
+alwaysApply: false
+---
+
+# SQL migrations (SQL Server)
+
+## Layout and apply order
+
+- Scripts live in **`database/migrations/`**, run **in numeric order** on a dedicated database (e.g. `MedTax`):
+  1. `001_core_schema.sql` — schemas + tables
+  2. `002_row_level_security.sql` — RLS policy
+  3. `003_seed_demo_tenant.sql` — dev/demo data only (optional in prod)
+  4. `004_cnic_encryption.sql` — replaces plaintext `CnicDigits` with `CnicEncrypted VARBINARY(256)`
+  5. `005_provincial_submissions.sql` — `fiscal.ProvincialSubmissions` + RLS predicate
+  6. `006_catalog_services.sql` — `catalog.Services` + demo seed + RLS predicate
+  7. `007_fbr_token_expiry.sql` — `tenant.Tenants` FBR token expiry UTC columns
+  8. `008_tenant_users.sql` — `tenant.Users` (login) + RLS predicate
+  9. `009_credit_notes.sql` — `billing.CreditNotes` / `CreditNoteLines` + RLS
+  10. `010_demo_emergency_outlet.sql` — second demo `org.Outlets` row (Emergency)
+- **No EF migrations.** Apply with SSMS, `sqlcmd`, or Azure Data Studio. Document new files in README; never rewrite shipped `001`/`002` — add **`004_description.sql`** for changes.
+
+## Schemas (do not flatten to dbo)
+
+| Schema | Purpose |
+|--------|---------|
+| `tenant` | `Tenants` (NTN, tokens VARBINARY, UseSandbox) |
+| `org` | `Outlets` per tenant |
+| `patient` | `Patients` — **`TenantId` on every row** |
+| `billing` | `Billings`, `BillingLines` |
+| `fiscal` | `FiscalSubmissions` audit log (request/response JSON) |
+| `outbox` | `OutboxMessages` async `FiscalPost` |
+| `catalog` | reserved for services/HS codes |
+
+## Column conventions
+
+- Align sizes with **`FieldLimits`**: e.g. `Name NVARCHAR(100)`, `CnicDigits CHAR(13)`, money `DECIMAL(12,2)`.
+- **`FiscalStatus TINYINT`**: `0 NotRequired`, `1 Pending`, `2 Posted`, `3 Failed` — must match `MedTax.Domain.Entities.FiscalStatus`.
+- **Outbox `Status`**: `0` pending, `1` claimed, `2` completed (see `SqlOutboxRepository`).
+- Timestamps: **`DATETIME2`**, default **`SYSUTCDATETIME()`** for `*AtUtc` columns.
+- Secrets: FBR tokens **`VARBINARY(MAX)`** nullable until encryption layer writes them; never plain text in migrations.
+
+## RLS (required for tenant tables)
+
+Any new table with **`TenantId`** must be added to **`dbo.HospitalTenantIsolationPolicy`** in a new migration:
+
+```sql
+ALTER SECURITY POLICY dbo.HospitalTenantIsolationPolicy
+  ADD FILTER PREDICATE dbo.fn_TenantFilter(TenantId) ON schema.NewTable;
+```
+
+App sets session context via **`SqlConnectionFactory`**: `TenantId` for API requests; **`BypassRls = 1`** only for worker outbox claim/complete — never for user-facing SQL.
+
+## Idempotency and batches
+
+- Prefer `IF NOT EXISTS` for schemas, policies, and seed rows (see `003_seed_demo_tenant.sql`).
+- Use **`GO`** between DDL batches where SQL Server requires it.
+- Seed **demo GUIDs** must stay aligned with **`InMemorySeed`**: tenant `11111111-1111-1111-1111-111111111111`, outlet `22222222-2222-2222-2222-222222222222`.
+
+## When you change schema
+
+1. Add numbered migration SQL.
+2. Update **`SqlRepositories.cs`** (Dapper column lists, INSERT/UPDATE) to match.
+3. Update domain/validators if limits or enums change; sync `fieldLimits.ts`.
+4. Extend RLS policy migration if new tenant-scoped tables.
+5. Do **not** put PHI samples or real NTN/tokens in migration files.
+
+## Indexes and constraints
+
+- Uniques are tenant-scoped: `(TenantId, MrNumber)`, `(TenantId, InvoiceNumber)`.
+- Add nonclustered indexes on `(TenantId, CreatedAtUtc)` for ledger/report queries in the same migration that introduces heavy read paths.

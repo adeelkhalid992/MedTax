@@ -1,0 +1,39 @@
+---
+description: React feature folders, API client, and UI validation sync
+globs: web/src/**/*
+alwaysApply: false
+---
+
+# Web (Vite + React)
+
+## Feature structure
+
+```
+features/<feature>/
+  api.ts           # HTTP only — no fetch in components
+  components/      # UI
+  CHANGELOG.md     # user-visible / API contract notes under [Unreleased]
+lib/
+  api.ts           # Bearer token, outlet id from login, shared apiFetch
+  validation/fieldLimits.ts  # mirror FieldLimits.cs
+```
+
+## API calls
+
+- Use **`apiFetch`** from `@/lib/api`; user must be logged in for protected routes (JWT stored in `localStorage`).
+- Outlet id from login → `setOutletId`; billing POST sends `outletId` in body.
+- Errors: surface message text; do not swallow HTTP failures.
+
+## Forms
+
+- Patient CNIC: `formatCnicInput` + `isValidCnic` before submit; align max lengths with `FIELD_LIMITS`.
+- Billing: client totals are **preview only** — server `BillingCalculations` is authoritative after save.
+- FBR queue checkbox only when `requiresFbrPosting(grandTotal)`; remind that **Workers** project must run for async post.
+
+## Style
+
+- Keep components focused; avoid new UI libraries unless requested. Match existing inline layout patterns in patients/billing forms.
+
+## Build
+
+- Path alias `@/` → `src/` (Vite + `tsconfig` paths `./src/*`). Run `npm run build` after substantive TS changes.

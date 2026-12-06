@@ -1,0 +1,83 @@
+name: medtax
+
+x-common-env: &common-env
+  ASPNETCORE_ENVIRONMENT: Staging
+  ConnectionStrings__Default: ${SQL_CONNECTION}
+  Jwt__SigningKey: ${JWT_SIGNING_KEY}
+  Cors__AllowedOrigins__0: https://${MEDTAX_DOMAIN}
+  OpenTelemetry__OtlpEndpoint: ${OTLP_ENDPOINT:-http://erp-otel-collector:4317}
+  OpenTelemetry__Environment: staging
+  Storage__Provider: ${Storage__Provider:-CloudflareR2}
+  R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:-}
+  R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
+  R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
+  R2_BUCKET_NAME: ${R2_BUCKET_NAME:-}
+
+services:
+  medtax-api:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.api
+    image: medtax-api:${IMAGE_TAG:-latest}
+    container_name: medtax-api
+    restart: unless-stopped
+    environment:
+      <<: *common-env
+    networks:
+      - erp-proxy
+      - erp-internal
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health/ready"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  medtax-workers:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.workers
+    image: medtax-workers:${IMAGE_TAG:-latest}
+    container_name: medtax-workers
+    restart: unless-stopped
+    environment:
+      <<: *common-env
+    depends_on:
+      medtax-api:
+        condition: service_healthy
+    networks:
+      - erp-internal
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  medtax-web:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.web
+    image: medtax-web:${IMAGE_TAG:-latest}
+    container_name: medtax-web
+    restart: unless-stopped
+    networks:
+      - erp-proxy
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.medtax.rule=Host(`${MEDTAX_DOMAIN}`)
+      - traefik.http.routers.medtax.entrypoints=websecure
+      - traefik.http.routers.medtax.tls.certresolver=letsencrypt
+      - traefik.http.services.medtax.loadbalancer.server.port=80
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
+networks:
+  erp-proxy:
+    external: true
+  erp-internal:
+    external: true

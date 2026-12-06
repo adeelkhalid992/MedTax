@@ -1,0 +1,31 @@
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: MedTax-sql
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: "YourStrong!Passw0rd"
+    ports:
+      # 14334 avoids MedCounter (14333) and default host SQL (1433).
+      - "14334:1433"
+    volumes:
+      - MedTax_sql_data:/var/opt/mssql
+    healthcheck:
+      test: /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "YourStrong!Passw0rd" -C -Q "SELECT 1" || exit 1
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  seq:
+    image: datalust/seq:latest
+    container_name: MedTax-seq
+    environment:
+      ACCEPT_EULA: "Y"
+    ports:
+      - "5341:80"
+    volumes:
+      - MedTax_seq_data:/data
+
+volumes:
+  MedTax_sql_data:
+  MedTax_seq_data:

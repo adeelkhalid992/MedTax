@@ -1,0 +1,58 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+using MedTax.Application.Billing;
+using MedTax.Application.Patients;
+using MedTax.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Mvc.Testing;
+
+namespace MedTax.IntegrationTests;
+
+public sealed class BillingLedgerCreditSummaryTests : IClassFixture<WebApplicationFactory<Program>>
+{
+    private readonly HttpClient _client;
+
+    public BillingLedgerCreditSummaryTests(WebApplicationFactory<Program> factory)
+    {
+        _client = factory.CreateClient();
+        IntegrationAuth.AuthenticateAdminAsync(_client).GetAwaiter().GetResult();
+    }
+
+    [Fact]
+    public async Task Billing_ledger_includes_credit_note_summary_columns()
+    {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var patientRes = await _client.PostAsJsonAsync("/api/v1/patients", new RegisterPatientCommand(
+            "Ledger Credit Patient", "3520212345723", null, "Punjab", "Lahore", null));
+        patientRes.EnsureSuccessStatusCode();
+        var patientId = (await patientRes.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+
+        var billingRes = await _client.PostAsJsonAsync("/api/v1/billings", new CreateBillingCommand(
+            patientId,
+            InMemorySeed.DemoOutletId,
+            today,
+            [new CreateBillingLineDto("Consultation", 2, 500m, "998314")],
+            SubmitToFbr: false,
+            SubmitToProvincial: false));
+        billingRes.EnsureSuccessStatusCode();
+        var billingId = (await billingRes.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+
+        var detailRes = await _client.GetAsync($"/api/v1/billings/{billingId}");
+        var lineId = (await detailRes.Content.ReadFromJsonAsync<JsonElement>())
+            .GetProperty("lines")[0].GetProperty("id").GetGuid();
+
+        await _client.PostAsJsonAsync(
+            $"/api/v1/billings/{billingId}/credit-note",
+            new { reason = "One unit", lines = new[] { new { billingLineId = lineId, quantity = 1 } } });
+
+        var ledgerRes = await _client.GetAsync($"/api/v1/reports/billing-ledger?from={today:yyyy-MM-dd}&to={today:yyyy-MM-dd}");
+        ledgerRes.EnsureSuccessStatusCode();
+        var row = (await ledgerRes.Content.ReadFromJsonAsync<JsonElement>())
+            .EnumerateArray()
+            .First(e => e.GetProperty("id").GetGuid() == billingId);
+
+        Assert.NotEqual(Guid.Empty, row.GetProperty("patientId").GetGuid());
+        Assert.Equal(1, row.GetProperty("creditNoteCount").GetInt32());
+        Assert.Equal(500m, row.GetProperty("totalCreditedGrandTotal").GetDecimal());
+        Assert.True(row.GetProperty("canIssueMoreCredit").GetBoolean());
+    }
+}

@@ -1,0 +1,35 @@
+using FluentValidation;
+using MedTax.Application.Billing;
+using MedTax.Application.Patients;
+using Pakistan.Fiscal.Core.Validation;
+
+namespace MedTax.Application.Validation;
+
+public sealed class RegisterPatientCommandValidator : AbstractValidator<RegisterPatientCommand>
+{
+    public RegisterPatientCommandValidator()
+    {
+        RuleFor(x => x.Name).NotEmpty().MaximumLength(FieldLimits.PatientNameMax);
+        RuleFor(x => x.Province).NotEmpty().MaximumLength(50);
+        RuleFor(x => x.District).NotEmpty().MaximumLength(100);
+        RuleFor(x => x.Cnic)
+            .Must(c => string.IsNullOrWhiteSpace(c) || FieldNormalizer.IsValidCnic(c))
+            .WithMessage("CNIC must be exactly 13 digits.");
+    }
+}
+
+public sealed class CreateBillingCommandValidator : AbstractValidator<CreateBillingCommand>
+{
+    public CreateBillingCommandValidator()
+    {
+        RuleFor(x => x.PatientId).NotEmpty();
+        RuleFor(x => x.OutletId).NotEmpty();
+        RuleFor(x => x.Lines).NotEmpty();
+        RuleForEach(x => x.Lines).ChildRules(line =>
+        {
+            line.RuleFor(l => l.Description).NotEmpty().MaximumLength(200);
+            line.RuleFor(l => l.Rate).GreaterThanOrEqualTo(0).LessThanOrEqualTo(FieldLimits.MaxFee);
+            line.RuleFor(l => l.Quantity).GreaterThan(0);
+        });
+    }
+}

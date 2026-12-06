@@ -1,0 +1,403 @@
+---
+name: Multi-domain FBR platform
+overview: Research-backed plan to unify Pakistan FBR/PRAL integration across wholesale (InvoiceHub), pharmacy retail/B2B (MedicalStore), and service-sector mandates (doctors/hospitals/labs), using a shared fiscal kernel and domain-specific invoice builders—while keeping separate deployable products.
+todos:
+  - id: compliance-matrix
+    content: Draft fbr-multi-sector-matrix.md covering FBR (federal) + provincial (PRA/SRB/KPRA/BRA) obligations per domain
+    status: pending
+  - id: pral-service-spike
+    content: "PRAL sandbox spike: service-line DI (SN009+) + hospital B2B goods; document payloads"
+    status: pending
+  - id: fiscal-core-scaffold
+    content: Scaffold Pakistan.Fiscal.Core from InvoiceHub FbrPralClient + DiV112 mapper + tests
+    status: pending
+  - id: medicalstore-bridge
+    content: Plan MedicalStore adapter to kernel; align DigitalInvoicingPayloadBuilder with full DI v1.12
+    status: pending
+  - id: clinic-profile-defer
+    content: Design Clinic/Hospital FiscalProfile interfaces for SRO 428 compliance (already enforceable for fee >= Rs 500)
+    status: pending
+  - id: provincial-tax-research
+    content: Document PRA (Punjab) eIMS and SRB (Sindh) medical service tax integration requirements
+    status: pending
+isProject: false
+---
+
+# Generic FBR / PRAL platform across domains
+
+**Last updated:** 3 December 2026  
+**Research verified against:** FBR official PDFs, KPMG alerts, provincial authority schedules
+
+---
+
+## Critical regulatory corrections
+
+> **Important:** The original analysis incorrectly presented SRO 288(I)/2026 as the main driver for doctors/hospitals. This section corrects that.
+
+### What is ALREADY ENFORCEABLE (not draft)
+
+| SRO | Date | Status | Key coverage |
+|-----|------|--------|--------------|
+| **SRO 428(I)/2024** | 22 March 2024 | **FINAL, effective 1 July 2024** | Medical providers (fee ≥ Rs 500), diagnostic labs, private hospitals, restaurants, hotels, salons, accountants, Tier-1 retailers |
+| **SRO 709/2025** | 22 April 2025 | **FINAL** | Sales Tax DI mandatory: corporate from 1 June 2025, non-corporate from 1 July 2025 |
+| **SRO 69(I)/2025** | 29 January 2025 | **FINAL** | Chapter XIV Sales Tax Rules — licensed integrator procedure |
+| **SRO 2071(I)/2025** | 3 November 2025 | **FINAL** | Withholding threshold triggers: 236G > Rs 100k or 236H > Rs 500k → mandatory Tier-1 integration |
+
+### What is DRAFT only (NOT enforceable)
+
+| SRO | Date | Status | Notes |
+|-----|------|--------|-------|
+| **SRO 288(I)/2026** | 18 February 2026 | **DRAFT** — no final notification, no IT General Order | Proposes expanded Chapter VIIA Income Tax Rules; PMA strike Sept 2026; PHC court stay Nov 2026 |
+
+### Provincial sales tax (SEPARATE from FBR)
+
+| Authority | Medical coverage | E-invoicing |
+|-----------|-----------------|-------------|
+| **PRA (Punjab)** | Consultation > Rs 1,500 taxable; hospital bed > Rs 6,000/day taxable; 16% rate | **eIMS** mandatory for businesses > Rs 10M turnover |
+| **SRB (Sindh)** | Medical practitioners/hospitals since 1 July 2024; 15% rate | Circular 07/2024, 08/2024 |
+| **KPRA (KP)** | Per schedule | Own system |
+| **BRA (Balochistan)** | Per schedule | Own system |
+| **ICT (Islamabad)** | FBR administers | FBR DI |
+
+**Key insight:** A clinic in Punjab faces **both** FBR (SRO 428) **and** PRA (eIMS) obligations — two different integrations.
+
+---
+
+## FBR API version
+
+**Current:** DI API **v1.12** (last updated 24 July 2025)  
+**No v1.13 exists** — do not wait for a newer version.
+
+---
+
+## Executive summary (corrected)
+
+FBR coverage in Pakistan is **not one API** but **overlapping mandates**:
+
+| Mandate | Legal basis | Who it hits | Integration shape | Your existing work |
+|--------|-------------|-------------|-------------------|-------------------|
+| **Digital Invoicing (DI) v1.12** | Sales Tax — S.R.O. 709 (Apr 2025); Ch. XIV Sales Tax Rules | **All** sales-tax registered persons (corporate + non-corporate) | Bearer token (IRIS/PRAL), `POST …/di/postinvoicedata`, JSON with `hsCode`, `saleType`, GST lines | [**InvoiceHub**](D:\Etc\InvoiceHub-FBR-Tax-) — synchronous PRAL, mapper, sandbox SN001–SN028 |
+| **Income Tax POS (SRO 428)** | Income Tax Rules Ch. VIIA — **S.R.O. 428(I)/2024** — **FINAL, effective 1 July 2024** | Restaurants, hotels, salons, **medical providers (fee ≥ Rs 500)**, **labs**, **private hospitals**, accountants, Tier-1 retailers, schools | Per-outlet **POS ID**, real-time post, QR on receipt, licensed integrator | [**MedicalStore**](d:\Etc\MedicalStore) — async **outbox** (`FiscalPost`), [`Tier1FiscalPayloadBuilder`](d:\Etc\MedicalStore\src\MedicalStore.Application\Fiscal\Tier1FiscalPayloadBuilder.cs) |
+| **Tier-1 retail POS** | Sales Tax Act §23(6); Ch. XIV; **SRO 2071(I)/2025** | Tier-1 retailers (chains, AC malls, electricity > Rs 12 lakh, area > 1000 sq ft, withholding thresholds) | Same as above | Same |
+| **Provincial services tax** | PRA Act 2012 (Punjab), SRB Act 2011 (Sindh), etc. | Medical services above thresholds per province | **Separate** provincial e-invoicing (eIMS for PRA) | **Not implemented** |
+
+**Lawyers / advocates:** Not named in any FBR schedule (item 11 is **accountants** only). Plan: **monitor** FBR notifications.
+
+```mermaid
+flowchart TB
+  subgraph federal [FBR_Federal]
+    DI[Sales_Tax_DI_v1_12_SRO709]
+    IT[Income_Tax_POS_SRO428_FINAL]
+    T1[Tier1_SRO2071_thresholds]
+  end
+  subgraph provincial [Provincial_Authorities]
+    PRA[Punjab_PRA_eIMS]
+    SRB[Sindh_SRB]
+    KPRA[KP_KPRA]
+  end
+  subgraph domains [Domain_apps]
+    WH[Wholesale_InvoiceHub]
+    RX[Pharmacy_MedicalStore]
+    CL[Clinic_doctor_billing]
+    HOS[Hospital_mixed]
+  end
+  subgraph gateways [Integration_endpoints]
+    GW[gw.fbr.gov.pk]
+    EIMS[eims.pra.punjab.gov.pk]
+  end
+  WH --> DI
+  RX --> T1
+  RX --> DI
+  CL --> IT
+  CL --> DI
+  CL --> PRA
+  HOS --> T1
+  HOS --> DI
+  HOS --> PRA
+  DI --> GW
+  IT --> GW
+  T1 --> GW
+  PRA --> EIMS
+```
+
+---
+
+## Merge vs separate solutions — recommendation
+
+### Architecture comparison
+
+| Aspect | InvoiceHub | MedicalStore |
+|--------|------------|--------------|
+| **Structure** | 2-project monolith (Api + Data) | 7-project Clean Architecture |
+| **Framework** | .NET 10, EF Core hints | .NET 10, Dapper only |
+| **Posting** | Synchronous 30s HTTP | Async outbox (never blocks sale) |
+| **Tenancy** | Single-tenant (one distributor at a time) | Multi-tenant SaaS |
+| **FBR features** | Full DI v1.12 mapper, sandbox scenarios, Third Schedule, reduced rate | Tier-1 POS + partial DI builder |
+| **UI** | React + MUI | React + MUI + Store Agent |
+
+### Recommendation: **Keep separate products, extract shared fiscal kernel**
+
+**Why NOT merge into one solution:**
+
+1. **Different business models** — wholesale back-office (InvoiceHub) vs retail POS counter (MedicalStore) have fundamentally different UX and performance requirements
+2. **Different tenancy** — single-tenant vs multi-tenant SaaS
+3. **Different posting models** — sync (operator waits) vs async (POS never blocks)
+4. **Domain complexity** — pharmacy has compliance rules (Schedule G, MRP, controlled drugs) that don't apply to wholesale
+5. **Deployment** — separate products can be deployed/scaled independently
+
+**What TO share (Pakistan.Fiscal.Core):**
+
+1. PRAL HTTP client (DI v1.12 + Tier-1)
+2. Payload mappers with extensibility hooks
+3. Reference data APIs (provinces, UOM, HS_UOM)
+4. Field normalizers (NTN 7-digit, CNIC 13-digit)
+5. Tax rate models (never hardcoded)
+6. Sandbox scenario helpers
+
+**Deployment options:**
+
+- **Option A (recommended):** Shared NuGet package embedded in both solutions
+- **Option B:** Central Fiscal Hub API if you need unified token management across 10+ products
+- **Option C:** Keep fiscal code duplicated (not recommended — mapper drift risk)
+
+---
+
+## Domain-by-domain: business, PRAL setup, invoices, taxes
+
+### 1. Wholesale / distributors (InvoiceHub) — **DI reference implementation**
+
+**Business:** B2B sale of taxable goods to retailers; trade discounts, margins, carton math, Third Schedule FMCG.
+
+**PRAL / IRIS configuration** (documented in [InvoiceHub `fbr-integration.md`](D:\Etc\InvoiceHub-FBR-Tax-\docs\external\fbr-integration.md)):
+
+- Register seller as **NTN or CNIC** (exclusive) in IRIS; obtain **5-year Bearer token** (sandbox vs production token picks URL).
+- **Static IP whitelist** on VPS for each NTN.
+- Sandbox: assign **`scenarioId`** on distributor — UI supports **SN001, SN002, SN008, SN026, SN027, SN028** ([`fbr-sandbox-scenarios-guide.md`](D:\Etc\InvoiceHub-FBR-Tax-\docs\external\fbr-sandbox-scenarios-guide.md)).
+- Preflight: **`GET /pdi/v2/HS_UOM`** before post; buyer `buyerRegistrationType` must match PRAL buyer profile (error 0053).
+- **Licensed integrator:** PRAL (free on demand per FBR FAQ); private integrators optional.
+
+**Invoice build:** `FbrDiV112PayloadMapper` — seller/buyer provinces, line `valueSalesExcludingST`, `salesTaxApplicable`, Third Schedule `fixedNotifiedValueOrRetailPrice`, `furtherTax = 0` (236H internal only).
+
+**Taxes:** **GST** on goods — standard 18%, reduced + SRO serial (SN028), Third Schedule on **MRP** (SN008/SN027). Advance/withholding on summary only, not in PRAL payload.
+
+**Posting model:** **Synchronous** 30s HTTP; idempotency UUID; immutable `FbrSubmissions` log.
+
+---
+
+### 2. Medical store / pharmacy (MedicalStore)
+
+**Business:** Retail OTC/Rx goods (often **Tier-1** if outlet qualifies); **B2B panel** sales to clinics/hospitals with buyer NTN.
+
+**PRAL configuration today:**
+
+- **Tier-1:** per-tenant `SellerNtnCnic`, `DefaultPosId`, `Tier1Endpoint`; outlet `FiscalMode` = `None` | `Tier1Pos` | `DigitalInvoicing` | `Both` ([`workers-and-fiscal.md`](d:\Etc\MedicalStore\docs\technical\workers-and-fiscal.md)).
+- **Digital invoicing:** `DigitalInvoicingEndpoint` + buyer NTN on panel khata ([`digital-invoicing-b2b/logic.md`](d:\Etc\MedicalStore\docs\features\digital-invoicing-b2b\logic.md)).
+
+**Invoice build:**
+
+- Tier-1: [`Tier1FiscalPayloadBuilder`](d:\Etc\MedicalStore\src\MedicalStore.Application\Fiscal\Tier1FiscalPayloadBuilder.cs) — `PosId`, `Usin`, line `HsPctCode`, `TaxRate`, quantities in **base units** (loose units compliance).
+- DI: [`DigitalInvoicingPayloadBuilder`](d:\Etc\MedicalStore\src\MedicalStore.Application\Fiscal\DigitalInvoicingPayloadBuilder.cs) — slimmer line shape; certification **#117 on hold**.
+
+**Taxes:** **Sales tax on medicines** via batch/MRP cap at POS; panel pricing capped at MRP. Same GST concepts as wholesale but **no** trade-margin FBR fields yet on DI path — gap vs InvoiceHub richness.
+
+**Posting model:** **Async outbox** (sale never waits on PRAL) — correct for POS hot path; backlog UI + Store Agent QR print.
+
+**SRO 288 (draft):** Pharmacy **retail** may already fall under **Tier-1 / retailer** schedules in sales tax; draft IT chapter adds **parallel** obligations for some retailer profiles — treat as **compliance matrix row** until final IT General Order.
+
+---
+
+### 3. Doctors / clinics (private practice) — **ALREADY COVERED by SRO 428(I)/2024**
+
+> **Critical correction:** Doctors/clinics with fee >= Rs 500 are **already required** to integrate under **SRO 428(I)/2024** (effective 1 July 2024). The draft SRO 288(I)/2026 is an expansion attempt, not the primary mandate.
+
+**Business:** Professional **services** (consultation, procedures).
+
+**Current legal status (ENFORCEABLE NOW):**
+- **SRO 428(I)/2024 Schedule item 6:** "All medical service providers including dentists, physiotherapists, plastic surgeons, hair implant surgeons, and veterinary doctors" — **exclusion:** where fee charges are less than Rs 500
+- **Provincial:** PRA (Punjab) taxes consultation > Rs 1,500 at 16%; requires eIMS if turnover > Rs 10M
+- **Court challenges:** PHC Abbottabad stay (Nov 2026) on coercive enforcement — not on the law itself
+
+**PRAL setup:**
+- Same IRIS token flow as other sectors
+- Sandbox scenarios: **SN009–SN025** (services/manufacturing) in FBR PDF — **not** in InvoiceHub picker
+- May need **service HS/PCT codes** (not FMCG HS)
+- Buyer often **unregistered patient** (CNIC optional)
+
+**Invoice shape:** Service lines — description, fee, **no carton/UOM**; possible **provincial** or **withholding (WHT)** lines **internal** to ERP, mirroring InvoiceHub’s `furtherTax = 0` pattern unless FBR mandates otherwise.
+
+**Taxes:**
+- **Income tax:** On professional receipts (primary)
+- **Sales tax:** Only if registered and supplying taxable services/goods — **do not assume 18% GST**
+- **Provincial:** PRA 16% on consultation > Rs 1,500 (Punjab); SRB 15% (Sindh) per circular 07/2024
+
+**Product implication:** New app or module: appointment → bill → fiscal post; **minimal POS**; strong **patient privacy** (PHC raised confidential data concerns).
+
+**Dual integration risk:** A Punjab clinic may need **both** FBR (SRO 428) **and** PRA (eIMS) — plan for two fiscal rails.
+
+---
+
+### 4. Hospitals / diagnostic labs — **ALREADY COVERED by SRO 428(I)/2024**
+
+> **Note:** Labs and private hospitals are in **SRO 428(I)/2024 Schedule item 7** without the Rs 500 fee exclusion that doctors have.
+
+**Business:** **Mixed** — pharmacy wing (goods), lab tests (services), bed charges, procedures.
+
+**Current legal status (ENFORCEABLE NOW):**
+- **SRO 428(I)/2024 Schedule item 7:** "Pathological laboratories, medical diagnostic laboratories including X-Rays, CT Scan, M.R. Imaging etc." and "Private hospitals or medical care centres"
+- **No fee exclusion** — all covered regardless of charge amount
+- **Provincial:** PRA taxes hospital bed > Rs 6,000/day at 16%
+
+**PRAL setup:**
+
+- Often **one NTN**, multiple **outlets/POS IDs** (pharmacy counter vs OPD vs lab).
+- **B2B:** DI to corporate panels (like MedicalStore panel flow).
+
+**Invoice build:** **Split document model** — goods lines → DI/Tier-1 goods mapper; service lines → service mapper; single receipt with merged QR/IRN only if FBR allows combined post (validate with PRAL sandbox).
+
+**Taxes:** Goods taxed as medicines/supplies; diagnostics may differ; exemptions for certain health services — **matrix per line category**.
+
+---
+
+### 5. Lawyers — **monitor only** (per your choice)
+
+Watch **FBR Income Tax General Orders** and Sales Tax notifications. **Current status:** Not in SRO 428 schedule (item 11 is **accountants/CAs/CMAs** only). If added later: likely S.R.O. 709 DI for registered firms.
+
+---
+
+## Configuration checklist (all domains that post to PRAL)
+
+| Step | DI v1.12 (InvoiceHub pattern) | Tier-1 (MedicalStore pattern) |
+|------|------------------------------|-------------------------------|
+| IRIS identity | NTN **or** CNIC | Same + **POS registration** per outlet |
+| Token | Encrypt at rest; sandbox vs prod URLs | Tenant endpoint override or global `Fbr:Tier1PostDataUrl` |
+| Network | Whitelist integrator/server IP | Same |
+| Sandbox | `scenarioId` per sector | Tier-1 sandbox endpoints + mock client |
+| Reference data | Provinces, UOM, HS_UOM, SaleTypeToRate | HS PCT on products, tax profiles |
+| Buyer rules | `buyerRegistrationType`, NTN 7-digit norm | Walk-in vs panel NTN for DI |
+| Receipt | QR v2.0 1×1 in, FBR logo | Store Agent thermal print |
+| Audit | Full request/response JSON | `fiscal.FiscalLog` + sale fiscal status |
+
+---
+
+## Recommended generic architecture (flexible deployment)
+
+Because you’re **unsure about one hub vs separate solutions**, use a **strangler** that works either way:
+
+### Layer A — **Fiscal kernel** (extractable shared .NET project)
+
+Proposed package (new repo or folder under a parent `Etc` solution): `Pakistan.Fiscal.Core`
+
+| Concern | Contents | Lift from |
+|---------|----------|-----------|
+| HTTP | `PralDiClient`, timeout, parse validation `statusCode: 00` | [`FbrPralClient.cs`](D:\Etc\InvoiceHub-FBR-Tax-\backend\src\FbrInvoicing.Api\Infrastructure\Fbr\FbrPralClient.cs) |
+| Reference | Province/UOM/HS_UOM cache | `FbrReferenceClient.cs` |
+| Normalization | `ToFbrRegistrationNumber` (NTN 7 / CNIC 13) | InvoiceHub `FieldNormalizer` |
+| Tax metadata | Sale type, rate %, SRO schedule/serial — **DB-driven, never hardcoded** | InvoiceHub `TaxRates` |
+| Contracts | `FiscalDocument`, `FiscalLine`, `FiscalParty`, `FiscalPostResult` | New — **canonical** |
+| Mappers | `IDiV112Mapper`, `ITier1PosMapper` | InvoiceHub mapper + MedicalStore builders |
+| Optional | `IFiscalSubmissionStore`, idempotency | InvoiceHub sync; MedicalStore log schema |
+
+**No UI, no inventory** in the kernel — domain apps keep those.
+
+### Layer B — **Vertical profiles** (plugins)
+
+```text
+FiscalProfile: PharmacyRetail   → Tier1 + optional DI B2B; HS on SKUs; MRP/Third Schedule rules
+FiscalProfile: PharmacyWholesale→ DI v1.12 only; margin/MRP enricher (InvoiceHub enricher)
+FiscalProfile: Clinic           → Service lines; IT-POS adapter stub; fee thresholds
+FiscalProfile: Hospital         → Composite builder (goods + services)
+```
+
+Each profile implements:
+
+- `ICanonicalInvoiceBuilder` — domain sale → `FiscalDocument`
+- `IFiscalRailSelector` — which rail(s) for this transaction
+- `ISandboxScenarioResolver` — sandbox ID for certification
+
+### Layer C — **Posting policy** (per product — do not force one model)
+
+| Profile | Recommended posting | Rationale |
+|---------|---------------------|-----------|
+| Wholesale / back-office | **Sync** (InvoiceHub today) | Operator waits for IRN before stock finalize pattern |
+| Retail POS | **Async outbox** (MedicalStore today) | Performance + offline resilience |
+| Clinic/hospital desk | **Async** or sync configurable | Low volume; privacy retries |
+
+If a **central Fiscal Hub API** is later desirable, Layer A becomes the hub’s engine; domain apps send `FiscalDocument` + policy. If not, **embed the same DLL** in separate solutions — no blocking dependency.
+
+### Layer D — **Domain interfaces** (separate UIs)
+
+Keep **separate deployable products** with shared kernel:
+
+- **InvoiceHub** — distributors (already built)
+- **MedicalStore** — pharmacy POS/admin (bridge Tier1/DI mappers to kernel)
+- **Future:** thin `ClinicBill` / `HospitalBilling` apps reusing kernel + clinic/hospital profiles
+
+Shared **optional** web package: `@medicalstore/fiscal-ui` — connection test, submission log, backlog (port [`FbrLogPage`](D:\Etc\InvoiceHub-FBR-Tax-\web\src\features\fbr-log\FbrLogPage.tsx) patterns).
+
+---
+
+## Gap analysis: what to build vs reuse
+
+| Capability | InvoiceHub | MedicalStore | Action for generic platform |
+|------------|------------|--------------|----------------------------|
+| DI v1.12 full line math | Yes | Partial DI builder | **Unify** on kernel mapper + pharmacy enricher hooks |
+| Tier-1 POS | No | Yes | **Move** Tier1 client + builder to kernel |
+| Third Schedule / reduced rate | Yes | Product tax profiles exist | Share **sale type resolver** |
+| Sandbox scenarios | 6 retail/FMCG IDs | Mock only (#117 hold) | Add **profile-specific scenario packs** |
+| Service invoices SN009+ | No | No | **Spike** with PRAL sandbox + tax advisor |
+| Income-tax POS (SRO 288) | No | No | **Watch** final rules; adapter interface only |
+| Async vs sync | Sync | Async | **IPostingDispatcher** interface, two implementations |
+
+---
+
+## Implementation phases
+
+### Phase 0 — Compliance & product research (2–3 weeks, mostly docs)
+
+- Author [`docs/domain/pakistan-compliance/fbr-multi-sector-matrix.md`](d:\Etc\MedicalStore\docs\domain\pakistan-compliance\compliance-matrix.md) (extend compliance area): rows per domain × rail × tax type × draft/final legal status.
+- Track **SRO 288** finalization, **IT General Order**, and **#117** resume criteria.
+- PRAL sandbox **spike**: one service invoice (clinic-style) using official SN009+ doc; record payload + errors.
+
+**Deliverable:** matrix + decision log (no code required to start Phase 1).
+
+### Phase 1 — Fiscal kernel extraction (4–6 weeks)
+
+- Create `Pakistan.Fiscal.Core` with DI client, normalizer, reference APIs, `FiscalDocument` model.
+- Port unit tests from [`FbrDiV112PayloadMapperTests`](D:\Etc\InvoiceHub-FBR-Tax-\backend\tests\FbrInvoicing.Tests\Fbr\FbrDiV112PayloadMapperTests.cs), [`FbrPralClientTests`](D:\Etc\InvoiceHub-FBR-Tax-\backend\tests\FbrInvoicing.Tests\Fbr\FbrPralClientTests.cs).
+- InvoiceHub references package; **behavior parity** gate (golden JSON fixtures).
+
+### Phase 2 — MedicalStore bridge (3–4 weeks)
+
+- Replace inline DI/Tier1 infrastructure with kernel adapters; keep **outbox handlers** unchanged.
+- Align DI line payload with InvoiceHub where B2B panel sales need `saleType`/SRO fields.
+- Resume **#117** certification using shared golden files.
+
+### Phase 3 — Clinic / hospital profile (after legal clarity)
+
+- `FiscalProfile.Clinic` + minimal billing API; defer IT-POS until General Order.
+- Hospital: composite builder + multi-outlet POS ID mapping.
+
+### Phase 4 — Optional Fiscal Hub API
+
+- Only if multiple products need **central token vault and submission search**; otherwise stay embedded.
+
+---
+
+## Risks and mitigations
+
+| Risk | Mitigation |
+|------|------------|
+| **Dual mandates** (Sales Tax DI + Income Tax POS) for same clinic | Compliance matrix + `IFiscalRailSelector`; never double-post same sale without explicit rule |
+| **Regulatory churn** (draft SRO, court stays) | Feature flags per vertical; `monitor` lawyers |
+| **Mapper drift** between InvoiceHub and MedicalStore | Single kernel mapper + vertical enrichers |
+| **Patient data on FBR payloads** | Minimize buyer PHI; legal review before clinic go-live |
+| **Service tax ambiguity** | Tax advisor sign-off on sale types; sandbox-first |
+
+---
+
+## Suggested immediate next steps (after plan approval)
+
+1. Write **multi-sector compliance matrix** doc under `docs/domain/pakistan-compliance/`.
+2. Schedule **PRAL sandbox spike** for one **hospital B2B goods** line (reuse MedicalStore DI) + one **pure service** line (new).
+3. Scaffold `Pakistan.Fiscal.Core` by copying InvoiceHub client/mapper with zero behavior change.
+4. Keep **InvoiceHub and MedicalStore as separate shipped products**; share only the kernel until hub value is proven.

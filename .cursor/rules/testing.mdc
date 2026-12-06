@@ -1,0 +1,15 @@
+---
+description: Unit and integration test expectations
+globs: "tests/**/*"
+alwaysApply: false
+---
+
+# Testing
+
+- **Unit** (`MedTax.UnitTests`): `BillingCalculations`, `FieldNormalizer`, mappers, validators — no I/O.
+- **Integration** (`MedTax.IntegrationTests`): `WebApplicationFactory<Program>`; authenticate via **`IntegrationAuth.AuthenticateAdminAsync`** before protected APIs (not header-only tenancy).
+- Smoke paths: patient → billing → reports; fiscal outbox test exercises handler without token (`Failed`).
+- After changing tax thresholds or `FieldLimits`, update unit tests and `fieldLimits.ts` together.
+- Do not assert on live PRAL in CI unless `FBR_SANDBOX_TOKEN` is documented as optional opt-in.
+- **SQL**: `SqlRlsIsolationTests` — `docker compose up -d` + `scripts/apply-migrations.ps1 -UseDockerExec` (Linux CI: `scripts/apply-migrations.sh`); early-return when SQL unavailable locally.
+- **CI**: `.github/workflows/ci.yml` runs unit + in-memory integration + web build; optional job applies migrations and runs `Category=SqlServer` against a service container.

@@ -1,0 +1,32 @@
+---
+description: C# API, handlers, validation, and persistence patterns
+globs: src/**/*.cs
+alwaysApply: false
+---
+
+# .NET API and application layer
+
+## HTTP / auth
+
+- Protected routes: JWT Bearer, **`[Authorize(Roles = "Admin")]`** on patients, billings, reports. **`[AllowAnonymous]`** only on `api/v1/auth/login` and `/health`.
+- `TenantMiddleware` runs after auth; tenant/outlet come from JWT claims first, then headers, then demo seed IDs for dev fallback.
+
+## Handlers
+
+- One command + handler per use case in `MedTax.Application` (e.g. `CreateBillingHandler`). Inject `ITenantContext`, repositories, validators; call `validator.ValidateAndThrowAsync` at the start.
+- Money and tax math belong in **`BillingCalculations`** or **`FieldNormalizer.RoundInvoiceMoney`** — not duplicated in controllers or SQL.
+- FBR submission: enqueue **`FiscalPost`** outbox message from `CreateBilling` when `SubmitToFbr` and status is `Pending`; processing is **`ProcessFiscalPostHandler`** in the worker.
+
+## FluentValidation
+
+- Validators live in `MedTax.Application/Validation/MedicalValidators.cs` (or feature-split files). Reuse **`FieldLimits`** and `FieldNormalizer.IsValidCnic` — do not hard-code 13 or 500.
+- CNIC: store digits-only via `FieldNormalizer.DigitsOnly`; optional on register but validate when present.
+
+## Persistence
+
+- Register SQL vs in-memory in **`DependencyInjection.AddMedTaxInfrastructure(IConfiguration)`** only — empty `ConnectionStrings:Default` ⇒ in-memory singletons; otherwise scoped Dapper repos.
+- New repository methods must filter by `tenantId` parameter and respect RLS when on SQL.
+
+## API surface
+
+- Routes under `api/v1/`. Return domain DTOs/entities with System.Text.Json default camelCase; add integration tests when adding endpoints.

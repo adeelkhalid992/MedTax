@@ -1,0 +1,43 @@
+---
+description: FBR posting, provincial tax, field limits, and fiscal audit trail
+globs: "{src/Pakistan.Fiscal.Core/**,src/MedTax.Application/Billing/**,src/MedTax.Application/Fiscal/**,web/src/features/billing/**,web/src/lib/validation/**}"
+alwaysApply: false
+---
+
+# FBR, tax, and compliance domain rules
+
+## Single source of truth for limits
+
+| Constant | Meaning |
+|----------|---------|
+| `MinFeeForFbr` (500) | Grand total ≥ this ⇒ fiscal posting required (SRO 428 medical providers) |
+| `MinConsultationPraPunjab` (1500) | Punjab line amount before 16% provincial service tax applies |
+| `MinBedPraPunjab` (6000) | Bed/day threshold (PRA; document when implementing bed charges) |
+| `FeeDecimalPlaces` (2) | All invoice money: `FieldNormalizer.RoundInvoiceMoney`, `MidpointRounding.AwayFromZero` |
+
+**Punjab only today:** `BillingCalculations.ProvincialTaxRatePercent` returns 16% for Punjab, else 0%. Other provinces: add explicit rates — do not guess.
+
+## Billing flow
+
+1. Validate command → load patient (province drives tax).
+2. Compute lines with same rules as `BillingCalculations.Compute` (web preview: `features/billing/lib/billingCalculations.ts` must match).
+3. `RequiresFbrPosting(grandTotal)` → `FiscalStatus.Pending` or `NotRequired`.
+4. `SubmitToFbr: true` + Pending ⇒ outbox `FiscalPost` payload `{ BillingId, TenantId }`.
+5. Punjab provincial tax &gt; 0 + `SubmitToProvincial` ⇒ outbox `ProvincialPost` → `ProcessProvincialPostHandler` + `fiscal.ProvincialSubmissions`.
+
+## Fiscal post (`ProcessFiscalPostHandler`)
+
+- Seller: tenant NTN/CNIC via `ToFbrRegistrationNumber`; buyer: patient CNIC when present.
+- Map with **`IMedicalDiMapper`**; sandbox uses scenario id **SN009** when `tenant.UseSandbox`.
+- On every attempt: **`IFiscalSubmissionRepository.AddAsync`** (request JSON, raw response, success, IRN, error). Update billing `FiscalStatus` + `FbrIrn`.
+- Missing token ⇒ `Failed` + error `fbr_token_missing` — do not throw without recording submission row.
+
+## PRAL client
+
+- HTTP via named client `"pral"`; parse with **`PralResponseParser`** (`statusCode == "00"` + invoice number).
+- Never log bearer tokens. Production vs sandbox from tenant `UseSandbox` + `Fbr:Pral` options.
+
+## Frontend parity
+
+- HS code default service placeholder **`998314`** until catalog exists — same on API and web.
+- Keep `fieldLimits.ts` comment in sync with `FieldLimits.cs`; use `sanitizeCnicInput` / `formatCnicInput` for UX only — server validates.

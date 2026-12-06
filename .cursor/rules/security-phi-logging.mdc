@@ -1,0 +1,35 @@
+---
+description: PHI masking, secrets, RLS, and fiscal audit logging
+globs: "{src/MedTax.API/**,src/MedTax.Infrastructure/Persistence/**,docs/security/**}"
+alwaysApply: false
+---
+
+# Security, PHI, and audit logging
+
+## PHI in logs
+
+- Serilog uses **`PhiDestructuringPolicy`**: 13-digit strings in structured logs are masked (`35201*******`).
+- Do not log full CNIC, patient names in bulk, or raw FBR request bodies in Information level — use Debug sparingly in dev only.
+- Prefer logging IDs: `PatientId`, `BillingId`, `TenantId`, invoice number, fiscal status — not `CnicDigits`.
+- CNIC at rest: `patient.Patients.CnicEncrypted` (AES-GCM). Use `ICnicProtector` in repositories only; never persist plaintext in SQL.
+
+## Credentials
+
+- FBR sandbox token: AES-GCM in `FbrBearerTokenSandbox` via `PUT api/v1/settings/fbr-sandbox-token`; `FBR_SANDBOX_TOKEN` env only as bootstrap fallback.
+- JWT signing key only in `appsettings` for dev; production must use user secrets / Key Vault — never commit real keys.
+- Dev login `admin`/`admin` is intentional for local use only — do not extend to production without real identity provider.
+
+## Audit trail (fiscal)
+
+- **Fiscal submission log** = `IFiscalSubmissionRepository` rows (success/failure, IRN, error message, timestamps). Any new fiscal rail (e.g. PRA eIMS) must write the same shape of audit record.
+- **Billing ledger** reflects `FiscalStatus` enum: `NotRequired`, `Pending`, `Posted`, `Failed` — keep enum values stable (byte in DB).
+
+## SQL / RLS
+
+- Migrations in `database/migrations/`; session context keys `TenantId` and `BypassRls` documented in `002_row_level_security.sql`.
+- Worker outbox operations only use `BypassRls`; tenant user connections never set bypass.
+
+## API hardening
+
+- FluentValidation on all mutating commands; parameterized Dapper only.
+- CORS allowlist in configuration; do not use `AllowAnyOrigin` in production configs.

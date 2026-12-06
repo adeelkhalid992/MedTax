@@ -1,0 +1,15 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/MedTax.API/MedTax.API.csproj" />
+    <Project Path="src/MedTax.Application/MedTax.Application.csproj" />
+    <Project Path="src/MedTax.Domain/MedTax.Domain.csproj" />
+    <Project Path="src/MedTax.Infrastructure/MedTax.Infrastructure.csproj" />
+    <Project Path="src/MedTax.SharedKernel/MedTax.SharedKernel.csproj" />
+    <Project Path="src/MedTax.Workers/MedTax.Workers.csproj" />
+    <Project Path="src/Pakistan.Fiscal.Core/Pakistan.Fiscal.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MedTax.IntegrationTests/MedTax.IntegrationTests.csproj" />
+    <Project Path="tests/MedTax.UnitTests/MedTax.UnitTests.csproj" />
+  </Folder>
+</Solution>

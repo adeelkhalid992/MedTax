@@ -1,0 +1,6 @@
+@MedTax.API_HostAddress = http://localhost:5139
+
+GET {{MedTax.API_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

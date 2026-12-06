@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\MedTax.Application\MedTax.Application.csproj" />
+    <ProjectReference Include="..\..\src\MedTax.Infrastructure\MedTax.Infrastructure.csproj" />
+    <!-- PasswordHasher lives in Infrastructure -->
+    <ProjectReference Include="..\..\src\MedTax.Workers\MedTax.Workers.csproj" />
+    <ProjectReference Include="..\..\src\Pakistan.Fiscal.Core\Pakistan.Fiscal.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+</Project>

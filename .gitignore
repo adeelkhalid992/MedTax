@@ -1,0 +1,33 @@
+# Build outputs
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+artifacts/
+publish/
+
+# .NET / VS
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Secrets & local config overrides
+.env
+.env.*
+!.env.example
+appsettings.*.local.json
+**/secrets.json
+
+# Logs & OS
+*.log
+.DS_Store
+Thumbs.db
+
+# Frontend (web/)
+web/node_modules/
+web/dist/
+
+# Docker (local dev only; no secrets in compose)
+.env

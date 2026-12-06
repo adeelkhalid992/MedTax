@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <ProjectReference Include="..\MedTax.Application\MedTax.Application.csproj" />
+    <ProjectReference Include="..\MedTax.Infrastructure\MedTax.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>

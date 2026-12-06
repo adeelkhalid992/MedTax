@@ -1,0 +1,29 @@
+---
+description: MedTax solution layout, layering, and general change discipline
+alwaysApply: true
+---
+
+# MedTax core conventions
+
+## Solution layout
+
+- **Pakistan.Fiscal.Core** — FBR/PRAL-only: mappers, `FieldLimits`/`FieldNormalizer`, `PralDiClient`. No clinic or tenant entities in this library.
+- **MedTax.Domain** — entities and enums only (no I/O).
+- **MedTax.Application** — commands, handlers, `BillingCalculations`, FluentValidation; depends on abstractions + fiscal core.
+- **MedTax.Infrastructure** — persistence, SQL Dapper + RLS session context, in-memory stores for local dev.
+- **MedTax.API** — HTTP, JWT, `TenantMiddleware`, Serilog/PHI destructuring.
+- **MedTax.Workers** — outbox consumer for `FiscalPost` only (do not post FBR synchronously from API).
+- **web/** — Vite React; `features/<area>/` with `api.ts`, `components/`, optional `CHANGELOG.md`.
+
+## Multi-tenancy
+
+- Every data access uses **`ITenantContext.TenantId`** (set by JWT `tenant_id` / `outlet_id` claims or middleware headers). Handlers must throw `tenant_required` when `TenantId` is null.
+- SQL: open connections via `ISqlConnectionFactory` with `sp_set_session_context` for RLS. Workers claiming outbox use **`BypassRls`** only in `SqlOutboxRepository` — never bypass in user-facing handlers.
+- Do not read `X-Tenant-Id` in controllers; use `ITenantContext`.
+
+## Change discipline
+
+- Minimal diffs; match existing naming and DI style (scoped handlers, validators).
+- **Do not commit** unless the user asks. FBR tokens only via `FBR_SANDBOX_TOKEN` / DB — never in source or rules.
+- After changing `FieldLimits.cs`, sync `web/src/lib/validation/fieldLimits.ts` and add/adjust unit tests.
+- SQL changes: follow **`sql-migrations.mdc`** (numbered scripts, RLS, Dapper repo updates).
