@@ -1,4 +1,12 @@
-export const API_BASE = import.meta.env.VITE_API_URL ?? "http://localhost:5080";
+function resolveApiBase(): string {
+  const raw = import.meta.env.VITE_API_URL;
+  if (typeof raw === "string" && raw.trim() !== "") {
+    return raw.trim().replace(/\/$/, "");
+  }
+  return import.meta.env.DEV ? "http://localhost:5080" : "";
+}
+
+export const API_BASE = resolveApiBase();
 const API = API_BASE;
 
 export function getAuthToken(): string | null {
