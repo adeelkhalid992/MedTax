@@ -61,6 +61,9 @@ public static class DependencyInjection
             {
                 services.AddHostedService<DevAdminUserSeeder>();
             }
+
+            // Hosted/Staging/Production: seed initial admin only when explicitly configured.
+            services.AddHostedService<SeedAdminUserHostedService>();
         }
 
         services.AddHttpClient("pral");
