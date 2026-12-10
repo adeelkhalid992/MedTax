@@ -5,6 +5,11 @@ x-common-env: &common-env
   ConnectionStrings__Default: ${SQL_CONNECTION}
   Jwt__SigningKey: ${JWT_SIGNING_KEY}
   Security__CnicEncryption__KeyBase64: ${SECURITY_CNIC_KEY_BASE64}
+  SeedAdmin__Password: ${SEED_ADMIN_PASSWORD:-}
+  SeedAdmin__TenantSlug: ${SEED_ADMIN_TENANT_SLUG:-demo-medical}
+  SeedAdmin__Username: ${SEED_ADMIN_USERNAME:-admin}
+  SeedAdmin__Role: ${SEED_ADMIN_ROLE:-Admin}
+  SeedAdmin__RotatePassword: ${SEED_ADMIN_ROTATE_PASSWORD:-false}
   Cors__AllowedOrigins__0: https://${MEDTAX_DOMAIN}
   OpenTelemetry__OtlpEndpoint: ${OTLP_ENDPOINT:-http://erp-otel-collector:4317}
   OpenTelemetry__Environment: staging
