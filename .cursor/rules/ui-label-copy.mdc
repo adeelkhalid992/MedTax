@@ -1,0 +1,34 @@
+---
+description: UI label copy — title case with minor words and preserved acronyms
+globs: web/src/**/*
+alwaysApply: false
+---
+
+# UI label copy
+
+Apply to **labels**: `Label`, `TableHead` captions, `CardTitle`, form legends, select placeholders that describe the field, nav items, dialog titles, and short button text that names an action (not loading states).
+
+## Rules
+
+1. **Title case**: first letter of each word uppercase; remaining letters lowercase.
+2. **Minor words** lowercase unless the **first or last** word in the phrase: a, an, the, and, but, or, for, nor, on, at, to, from, by, in, of, as, vs, via.
+3. **Preserve** acronyms and codes: FBR, PRA, CNIC, UTC, IRN, HS, MR#, Rs, API (see `PRESERVED_TOKENS` in `web/src/lib/text/uiLabelCase.ts`).
+4. Use **`Label` from `@/components/ui/label`** for form fields — string children are auto-formatted with `toUiLabel`.
+5. For headings built in code (`CardTitle`, `TableHead`, dashboard metric labels), either write title case in source or wrap with `toUiLabel(...)` when assembling strings.
+6. **Do not** title-case long explanatory sentences (`AlertDescription`, markdown body, toast descriptions with full sentences).
+
+## Examples
+
+| Avoid | Use |
+|--------|-----|
+| Tenant slug | Tenant Slug |
+| Find patients | Find Patients |
+| Sign in to your medical tax workspace | Sign In to Your Medical Tax Workspace |
+| Service-wise revenue | Service-Wise Revenue |
+| Line total | Line Total |
+| Log out | Log Out |
+| Open FBR settings | Open FBR Settings |
+
+## New components
+
+When adding forms or tables, add `Label`/`TableHead` text in sensible English; `Label` handles casing. Double-check acronyms and hyphenated terms.

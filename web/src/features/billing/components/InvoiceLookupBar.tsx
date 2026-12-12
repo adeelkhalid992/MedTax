@@ -1,4 +1,8 @@
 import { useState } from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { getBillingByInvoiceNumber } from "../api";
 
 type Props = {
@@ -12,17 +16,7 @@ export function InvoiceLookupBar({ onFound }: Props) {
 
   return (
     <form
-      style={{
-        display: "flex",
-        flexWrap: "wrap",
-        gap: 8,
-        alignItems: "end",
-        marginBottom: 16,
-        padding: 12,
-        borderRadius: 8,
-        border: "1px solid #e0e0e0",
-        background: "#fafafa",
-      }}
+      className="flex flex-wrap items-end gap-3"
       onSubmit={(e) => {
         e.preventDefault();
         const term = invoiceNumber.trim();
@@ -41,19 +35,24 @@ export function InvoiceLookupBar({ onFound }: Props) {
           .finally(() => setBusy(false));
       }}
     >
-      <label style={{ display: "grid", gap: 4, fontSize: 13, flex: "1 1 200px" }}>
-        Open invoice by number
-        <input
+      <div className="min-w-[200px] flex-1 space-y-1.5">
+        <Label htmlFor="invoice-lookup">Invoice number</Label>
+        <Input
+          id="invoice-lookup"
           type="search"
           value={invoiceNumber}
           onChange={(e) => setInvoiceNumber(e.target.value)}
           placeholder="e.g. INV-20251205-0001"
         />
-      </label>
-      <button type="submit" disabled={busy}>
+      </div>
+      <Button type="submit" disabled={busy}>
         {busy ? "Looking…" : "Open"}
-      </button>
-      {error && <span style={{ color: "crimson", fontSize: 13 }}>{error}</span>}
+      </Button>
+      {error ? (
+        <Alert variant="destructive" className="w-full">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      ) : null}
     </form>
   );
 }

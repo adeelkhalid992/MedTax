@@ -8,7 +8,8 @@ public sealed class BillingLedgerHandler(
     IPatientRepository patients,
     IOutletRepository outlets,
     ICreditNoteRepository creditNotes,
-    IProvincialSubmissionRepository provincial)
+    IProvincialSubmissionRepository provincial,
+    IFiscalSubmissionRepository fiscal)
 {
     public async Task<IReadOnlyList<BillingLedgerRow>> HandleAsync(
         Guid tenantId,
@@ -33,6 +34,8 @@ public sealed class BillingLedgerHandler(
         var patientMap = await patients.GetByIdsAsync(tenantId, patientIds, ct);
         var outletList = await outlets.ListAsync(tenantId, includeInactive: true, ct);
         var outletMap = outletList.ToDictionary(o => o.Id, o => o.Name);
+        var billingIds = invoices.Select(b => b.Id).ToList();
+        var fiscalErrors = await fiscal.GetLatestFailedErrorMessagesAsync(tenantId, billingIds, ct);
 
         var rows = new List<BillingLedgerRow>(invoices.Count);
         foreach (var b in invoices)
@@ -42,11 +45,16 @@ public sealed class BillingLedgerHandler(
             var credits = await creditNotes.ListByOriginalBillingIdAsync(tenantId, b.Id, ct);
             var creditedByLine = CreditNoteRemaining.SumCreditedQuantities(credits);
             bool? invoicePraFailed = null;
+            string? provincialError = null;
             if (b.TaxAmount > 0)
             {
                 var praInvoice = await provincial.GetLatestForBillingAsync(tenantId, b.Id, ct);
                 if (praInvoice is not null && praInvoice.Rail.Equals("PRA", StringComparison.Ordinal))
+                {
                     invoicePraFailed = !praInvoice.Success;
+                    if (invoicePraFailed == true)
+                        provincialError = praInvoice.ErrorMessage;
+                }
             }
 
             var latestCredit = credits
@@ -59,8 +67,14 @@ public sealed class BillingLedgerHandler(
             {
                 var praCredit = await provincial.GetLatestForBillingAsync(tenantId, latestCredit.Id, ct);
                 if (praCredit is not null && praCredit.Rail.Equals("PRA-CREDIT", StringComparison.Ordinal))
+                {
                     creditNotePraFailed = !praCredit.Success;
+                    if (creditNotePraFailed == true && provincialError is null)
+                        provincialError = praCredit.ErrorMessage;
+                }
             }
+
+            fiscalErrors.TryGetValue(b.Id, out var fiscalError);
 
             rows.Add(new BillingLedgerRow(
                 b.Id,
@@ -81,7 +95,9 @@ public sealed class BillingLedgerHandler(
                 invoicePraFailed,
                 creditNotePraApplicable,
                 creditNotePraFailed,
-                latestCredit?.FiscalStatus));
+                latestCredit?.FiscalStatus,
+                fiscalError,
+                provincialError));
         }
 
         return rows;

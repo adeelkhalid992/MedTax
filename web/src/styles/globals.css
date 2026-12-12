@@ -1,0 +1,197 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --radius-sm: calc(var(--radius) - 2px);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) + 2px);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  --color-background: hsl(var(--background));
+  --color-foreground: hsl(var(--foreground));
+  --color-card: hsl(var(--card));
+  --color-card-foreground: hsl(var(--card-foreground));
+  --color-popover: hsl(var(--popover));
+  --color-popover-foreground: hsl(var(--popover-foreground));
+  --color-primary: hsl(var(--primary));
+  --color-primary-foreground: hsl(var(--primary-foreground));
+  --color-secondary: hsl(var(--secondary));
+  --color-secondary-foreground: hsl(var(--secondary-foreground));
+  --color-muted: hsl(var(--muted));
+  --color-muted-foreground: hsl(var(--muted-foreground));
+  --color-accent: hsl(var(--accent));
+  --color-accent-foreground: hsl(var(--accent-foreground));
+  --color-destructive: hsl(var(--destructive));
+  --color-destructive-foreground: hsl(var(--destructive-foreground));
+  --color-success: hsl(var(--success));
+  --color-success-foreground: hsl(var(--success-foreground));
+  --color-warning: hsl(var(--warning));
+  --color-warning-foreground: hsl(var(--warning-foreground));
+  --color-border: hsl(var(--border));
+  --color-input: hsl(var(--input));
+  --color-ring: hsl(var(--ring));
+  --color-fbr: hsl(var(--fbr));
+  --color-fbr-foreground: hsl(var(--fbr-foreground));
+  --color-fbr-border: hsl(var(--fbr-border));
+  --color-pra: hsl(var(--pra));
+  --color-pra-foreground: hsl(var(--pra-foreground));
+  --color-pra-border: hsl(var(--pra-border));
+
+  --animate-accordion-down: accordion-down 0.2s ease-out;
+  --animate-accordion-up: accordion-up 0.2s ease-out;
+}
+
+@keyframes accordion-down {
+  from {
+    height: 0;
+  }
+  to {
+    height: var(--radix-accordion-content-height);
+  }
+}
+
+@keyframes accordion-up {
+  from {
+    height: var(--radix-accordion-content-height);
+  }
+  to {
+    height: 0;
+  }
+}
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 222.2 84% 4.9%;
+    --card: 0 0% 100%;
+    --card-foreground: 222.2 84% 4.9%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 222.2 84% 4.9%;
+    --primary: 174 84% 24%;
+    --primary-foreground: 166 76% 97%;
+    --secondary: 210 40% 96.1%;
+    --secondary-foreground: 222.2 47.4% 11.2%;
+    --muted: 210 40% 96.1%;
+    --muted-foreground: 215.4 16.3% 46.9%;
+    --accent: 210 40% 96.1%;
+    --accent-foreground: 222.2 47.4% 11.2%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 142 76% 36%;
+    --success-foreground: 0 0% 100%;
+    --warning: 38 92% 50%;
+    --warning-foreground: 0 0% 0%;
+    --border: 214.3 24% 84%;
+    --input: 214.3 22% 78%;
+    --ring: 174 84% 24%;
+    --radius: 0.5rem;
+
+    --fbr: 214 95% 93%;
+    --fbr-foreground: 221 83% 53%;
+    --fbr-border: 213 94% 68%;
+    --pra: 250 91% 95%;
+    --pra-foreground: 262 83% 58%;
+    --pra-border: 258 90% 66%;
+  }
+
+  .dark {
+    --background: 222.2 84% 4.9%;
+    --foreground: 210 40% 98%;
+    --card: 222.2 84% 4.9%;
+    --card-foreground: 210 40% 98%;
+    --popover: 222.2 84% 4.9%;
+    --popover-foreground: 210 40% 98%;
+    --primary: 172 66% 50%;
+    --primary-foreground: 174 84% 10%;
+    --secondary: 217.2 32.6% 17.5%;
+    --secondary-foreground: 210 40% 98%;
+    --muted: 217.2 32.6% 17.5%;
+    --muted-foreground: 215 20.2% 65.1%;
+    --accent: 217.2 32.6% 17.5%;
+    --accent-foreground: 210 40% 98%;
+    --destructive: 0 62% 60%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 142 69% 58%;
+    --success-foreground: 0 0% 0%;
+    --warning: 45 93% 58%;
+    --warning-foreground: 0 0% 0%;
+    --border: 217.2 22% 26%;
+    --input: 217.2 18% 34%;
+    --ring: 172 66% 50%;
+
+    --fbr: 221 39% 15%;
+    --fbr-foreground: 213 94% 68%;
+    --fbr-border: 221 83% 30%;
+    --pra: 262 47% 15%;
+    --pra-foreground: 258 90% 66%;
+    --pra-border: 262 83% 30%;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    margin: 0;
+    font-family:
+      system-ui,
+      -apple-system,
+      BlinkMacSystemFont,
+      "Segoe UI",
+      Roboto,
+      "Noto Sans",
+      sans-serif;
+  }
+
+  #root {
+    min-height: 100svh;
+  }
+
+  /* Native fields on admin/billing pages not yet on shadcn Input */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not(
+      [data-slot="input"]
+    ):not(.field-control),
+  select:not([data-slot="select-trigger"]):not(.field-control),
+  textarea:not(.field-control) {
+    @apply h-9 w-full min-w-0 rounded-md border border-input bg-card px-3 text-sm text-foreground shadow-sm transition-colors outline-none placeholder:text-muted-foreground hover:border-ring/40 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40 disabled:bg-muted disabled:opacity-60 dark:border-input dark:bg-card;
+  }
+
+  textarea:not(.field-control) {
+    @apply h-auto min-h-20 py-2;
+  }
+
+  /* Native buttons on admin/billing pages not yet on shadcn Button */
+  button:not([data-slot="button"]):not([data-slot="select-trigger"]):not(
+      [data-slot="dialog-close"]
+    ):not([role="tab"]) {
+    @apply inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-input bg-card px-3 text-sm font-semibold text-foreground shadow-sm transition-all outline-none hover:border-ring/50 hover:bg-muted hover:shadow focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/45 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 dark:border-input dark:bg-card dark:hover:bg-muted/80;
+  }
+
+  button:not([data-slot="button"])[type="submit"] {
+    @apply border-primary/30 bg-primary text-primary-foreground shadow-md hover:border-primary/50 hover:bg-primary/90 hover:shadow-lg dark:border-primary/40;
+  }
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .invoice-print,
+  .invoice-print * {
+    visibility: visible;
+  }
+  .invoice-print {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    max-height: none !important;
+    box-shadow: none !important;
+  }
+  .invoice-print button {
+    display: none !important;
+  }
+}

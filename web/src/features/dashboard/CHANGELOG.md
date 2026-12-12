@@ -3,6 +3,12 @@
 ## [Unreleased]
 
 ### Added
+- Dashboard split into focused components (`hooks/useDashboardPage`, KPI, attention, compliance, invoices sections)
+- `lib/businessCalendar.ts` for Pakistan date-only defaults and revenue chart
+- Ledger API fields `latestFiscalErrorMessage` / `latestProvincialErrorMessage` for attention-card detail text
+
+### Changed
+- Operations dashboard styling aligned to shared typography and 8px spacing scale
 - Dashboard **date range** and **outlet** filters (aligned with Reports); period metrics and outlet revenue honor `from` / `to` / `outletId`
 - Dashboard **worker health** via `GET /api/v1/ops/worker-health` — warns when outbox is pending but workers are down or stale
 - **Drill-down to Reports** for FBR/PRA failures (matching date/outlet filters, ledger + PRA log)

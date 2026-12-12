@@ -1,4 +1,7 @@
 import { useState } from "react";
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { OPS_DOCS } from "../opsDocs";
 import { OpsMarkdown } from "./OpsMarkdown";
 
@@ -8,56 +11,33 @@ export function HelpPage() {
   const doc = OPS_DOCS.find((d) => d.id === docId) ?? OPS_DOCS[0];
 
   return (
-    <div style={{ display: "grid", gap: 16 }}>
-      <header>
-        <h2 style={{ margin: 0 }}>Help &amp; operations</h2>
-        <p style={{ margin: "6px 0 0", color: "#666", fontSize: 14 }}>
-          Runbooks shipped with the solution under <code>docs/operations/</code>. Select a topic below.
-        </p>
-      </header>
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "minmax(180px, 240px) 1fr",
-          gap: 16,
-          alignItems: "start",
-        }}
-      >
-        <nav style={{ display: "grid", gap: 6 }}>
+    <div className="space-y-4">
+      <p className="text-sm text-muted-foreground">
+        Runbooks shipped with the solution under <code>docs/operations/</code>. Select a topic below.
+      </p>
+      <div className="grid gap-4 lg:grid-cols-[minmax(180px,240px)_1fr]">
+        <nav className="flex flex-col gap-1">
           {OPS_DOCS.map((item) => (
-            <button
+            <Button
               key={item.id}
               type="button"
+              variant={item.id === doc?.id ? "secondary" : "ghost"}
+              className={cn("justify-start", item.id === doc?.id && "border border-primary/30")}
               onClick={() => setDocId(item.id)}
-              style={{
-                textAlign: "left",
-                padding: "8px 10px",
-                borderRadius: 6,
-                border: item.id === doc?.id ? "1px solid #3b6ea8" : "1px solid #e0e0e0",
-                background: item.id === doc?.id ? "#eef4fb" : "#fafafa",
-                cursor: "pointer",
-                fontSize: 14,
-              }}
             >
               {item.title}
-            </button>
+            </Button>
           ))}
         </nav>
-        {doc && (
-          <article
-            style={{
-              padding: 16,
-              borderRadius: 8,
-              border: "1px solid #e0e0e0",
-              background: "#fff",
-              maxHeight: "70vh",
-              overflow: "auto",
-            }}
-          >
-            <p style={{ margin: "0 0 16px", fontSize: 12, color: "#888" }}>{doc.path}</p>
-            <OpsMarkdown content={doc.body} />
-          </article>
-        )}
+        <Card>
+          <CardHeader>
+            <CardTitle>{doc?.title}</CardTitle>
+            <CardDescription className="font-mono text-xs">{doc?.path}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <OpsMarkdown content={doc?.body ?? ""} />
+          </CardContent>
+        </Card>
       </div>
     </div>
   );

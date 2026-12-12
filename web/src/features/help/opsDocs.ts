@@ -14,25 +14,25 @@ export type OpsDoc = {
 export const OPS_DOCS: OpsDoc[] = [
   {
     id: "outbox",
-    title: "Outbox and workers",
+    title: "Outbox and Workers",
     path: "docs/operations/OUTBOX_AND_WORKERS.md",
     body: outboxWorkers,
   },
   {
     id: "retries",
-    title: "FBR & PRA retries",
+    title: "FBR & PRA Retries",
     path: "docs/operations/FBR_PRA_RETRIES.md",
     body: fbrPraRetries,
   },
   {
     id: "ledger",
-    title: "Billing ledger filters",
+    title: "Billing Ledger Filters",
     path: "docs/operations/LEDGER_REPORTS.md",
     body: ledgerReports,
   },
   {
     id: "pra-credit",
-    title: "PRA credit posts",
+    title: "PRA Credit Posts",
     path: "docs/operations/PROVINCIAL_CREDIT_POST.md",
     body: provincialCredit,
   },

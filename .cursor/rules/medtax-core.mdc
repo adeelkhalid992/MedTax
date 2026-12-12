@@ -13,7 +13,7 @@ alwaysApply: true
 - **MedTax.Infrastructure** — persistence, SQL Dapper + RLS session context, in-memory stores for local dev.
 - **MedTax.API** — HTTP, JWT, `TenantMiddleware`, Serilog/PHI destructuring.
 - **MedTax.Workers** — outbox consumer for `FiscalPost` only (do not post FBR synchronously from API).
-- **web/** — Vite React; `features/<area>/` with `api.ts`, `components/`, optional `CHANGELOG.md`.
+- **web/** — Vite React; `features/<area>/` with `api.ts`, `components/`, optional `CHANGELOG.md`. UI label copy: **`ui-label-copy.mdc`** + `toUiLabel` / `Label` / `TableHead`.
 
 ## Multi-tenancy
 

@@ -53,6 +53,11 @@ public interface IFiscalSubmissionRepository
         string? invoiceNumberOverride,
         CancellationToken ct);
     Task<IReadOnlyList<FiscalSubmissionRow>> ListAsync(Guid tenantId, DateOnly? from, DateOnly? to, CancellationToken ct);
+
+    Task<IReadOnlyDictionary<Guid, string>> GetLatestFailedErrorMessagesAsync(
+        Guid tenantId,
+        IReadOnlyCollection<Guid> billingIds,
+        CancellationToken ct);
 }
 
 public sealed record FiscalSubmissionRow(

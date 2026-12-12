@@ -74,7 +74,7 @@ public sealed class CreateBillingHandler(
             OutletId = command.OutletId,
             PatientId = patient.Id,
             InvoiceNumber = $"INV-{DateTime.UtcNow:yyMMddHHmmss}",
-            InvoiceDate = command.InvoiceDate ?? DateOnly.FromDateTime(DateTime.UtcNow),
+            InvoiceDate = command.InvoiceDate ?? Common.BusinessCalendar.TodayInPakistan(),
             Subtotal = subtotal,
             TaxAmount = tax,
             GrandTotal = grand,

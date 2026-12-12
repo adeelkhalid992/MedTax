@@ -386,6 +386,22 @@ public sealed class InMemoryFiscalSubmissionRepository(InMemoryBillingRepository
             .ToList();
         return Task.FromResult<IReadOnlyList<FiscalSubmissionRow>>(list);
     }
+
+    public Task<IReadOnlyDictionary<Guid, string>> GetLatestFailedErrorMessagesAsync(
+        Guid tenantId,
+        IReadOnlyCollection<Guid> billingIds,
+        CancellationToken ct)
+    {
+        if (billingIds.Count == 0)
+            return Task.FromResult<IReadOnlyDictionary<Guid, string>>(new Dictionary<Guid, string>());
+
+        var idSet = billingIds.ToHashSet();
+        var map = _rows
+            .Where(r => r.TenantId == tenantId && !r.Ok && idSet.Contains(r.BillingId) && r.Err is not null)
+            .GroupBy(r => r.BillingId)
+            .ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.At).First().Err!);
+        return Task.FromResult<IReadOnlyDictionary<Guid, string>>(map);
+    }
 }
 
 public sealed class InMemoryOutboxRepository : IOutboxRepository
@@ -656,6 +672,9 @@ public sealed class InMemoryOutletRepository : IOutletRepository
     [
         new(InMemorySeed.DemoOutletId, "OPD", true),
         new(InMemorySeed.DemoEmergencyOutletId, "Emergency", true),
+        new(InMemorySeed.OutletLahoreMain, "Lahore Main", true),
+        new(InMemorySeed.OutletGulberg, "Gulberg", true),
+        new(InMemorySeed.OutletDha, "DHA", true),
     ];
 
     private IReadOnlyList<TenantOutlet> ForTenant(Guid tenantId) =>
@@ -709,11 +728,4 @@ public sealed class InMemoryOutletRepository : IOutletRepository
         _outlets[index] = outlet;
         return Task.CompletedTask;
     }
-}
-
-public static class InMemorySeed
-{
-    public static readonly Guid DemoTenantId = Guid.Parse("11111111-1111-1111-1111-111111111111");
-    public static readonly Guid DemoOutletId = Guid.Parse("22222222-2222-2222-2222-222222222222");
-    public static readonly Guid DemoEmergencyOutletId = Guid.Parse("22222222-2222-2222-2222-222222222333");
 }

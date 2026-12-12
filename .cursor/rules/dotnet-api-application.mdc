@@ -22,6 +22,10 @@ alwaysApply: false
 - Validators live in `MedTax.Application/Validation/MedicalValidators.cs` (or feature-split files). Reuse **`FieldLimits`** and `FieldNormalizer.IsValidCnic` — do not hard-code 13 or 500.
 - CNIC: store digits-only via `FieldNormalizer.DigitsOnly`; optional on register but validate when present.
 
+## Date and time
+
+- Follow **[datetime-timezone.mdc](datetime-timezone.mdc)**. On any new `DateTime`/`DateOnly`/SQL date usage, run the **Timezone violation** gate before completing the task.
+
 ## Persistence
 
 - Register SQL vs in-memory in **`DependencyInjection.AddMedTaxInfrastructure(IConfiguration)`** only — empty `ConnectionStrings:Default` ⇒ in-memory singletons; otherwise scoped Dapper repos.

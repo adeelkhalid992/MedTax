@@ -1,6 +1,14 @@
 import { useEffect, useState } from "react";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { changePassword } from "@/features/auth/api";
 import { isTenantAdmin } from "@/lib/api";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { toast } from "sonner";
 import {
   fetchFbrSettings,
   saveFbrEnvironment,
@@ -32,6 +40,7 @@ export function SettingsPage({ focus = null, onFocusConsumed }: SettingsPageProp
   const [newPassword, setNewPassword] = useState("");
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
+  const [prodConfirmOpen, setProdConfirmOpen] = useState(false);
 
   function reload() {
     return fetchFbrSettings()
@@ -100,20 +109,29 @@ export function SettingsPage({ focus = null, onFocusConsumed }: SettingsPageProp
   }
 
   async function onToggleEnvironment(nextSandbox: boolean) {
-    if (!nextSandbox && !window.confirm("Switch tenant to PRAL production? Live FBR posts will use the production URL.")) {
+    if (!nextSandbox) {
+      setProdConfirmOpen(true);
       return;
     }
+    await applyEnvironment(true);
+  }
+
+  async function applyEnvironment(nextSandbox: boolean) {
     setError("");
     setSaved("");
     setBusy("env");
     try {
       await saveFbrEnvironment(nextSandbox);
       setUseSandbox(nextSandbox);
-      setSaved(nextSandbox ? "Using sandbox environment." : "Using production environment.");
+      const msg = nextSandbox ? "Using sandbox environment." : "Using production environment.";
+      setSaved(msg);
+      toast.success(msg);
     } catch {
       setError("Could not update FBR environment");
+      toast.error("Could not update FBR environment");
     } finally {
       setBusy(null);
+      setProdConfirmOpen(false);
     }
   }
 
@@ -141,127 +159,144 @@ export function SettingsPage({ focus = null, onFocusConsumed }: SettingsPageProp
   }
 
   return (
-    <div style={{ display: "grid", gap: 20, maxWidth: 560 }}>
-      <header>
-        <h2 style={{ margin: 0 }}>Settings</h2>
-        <p style={{ margin: "6px 0 0", color: "#666", fontSize: 14 }}>
-          {admin
-            ? "Tenant FBR credentials (encrypted at rest). Workers read the active environment when posting to PRAL."
-            : "Account settings. FBR tokens are managed by tenant administrators."}
-        </p>
-      </header>
+    <div className="mx-auto grid max-w-xl gap-6">
+      <p className="text-sm text-muted-foreground">
+        {admin
+          ? "Tenant FBR credentials (encrypted at rest). Workers read the active environment when posting to PRAL."
+          : "Account settings. FBR tokens are managed by tenant administrators."}
+      </p>
 
-      <form
-        onSubmit={onChangePassword}
-        style={{ display: "grid", gap: 10, padding: 16, border: "1px solid #e0e0e0", borderRadius: 8 }}
-      >
-        <h3 style={{ margin: 0, fontSize: 16 }}>Account password</h3>
-        <input
-          type="password"
-          autoComplete="current-password"
-          placeholder="Current password"
-          value={currentPassword}
-          onChange={(e) => setCurrentPassword(e.target.value)}
-        />
-        <input
-          type="password"
-          autoComplete="new-password"
-          placeholder="New password (min 8 characters)"
-          value={newPassword}
-          onChange={(e) => setNewPassword(e.target.value)}
-        />
-        <button type="submit" disabled={busy !== null}>
-          {busy === "password" ? "Updating…" : "Change password"}
-        </button>
-      </form>
+      <Card>
+        <CardHeader>
+          <CardTitle>Account Password</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={onChangePassword} className="grid gap-3">
+            <Input
+              type="password"
+              autoComplete="current-password"
+              placeholder="Current Password"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+            />
+            <Input
+              type="password"
+              autoComplete="new-password"
+              placeholder="New Password (Min 8 Characters)"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+            />
+            <Button type="submit" disabled={busy !== null}>
+              {busy === "password" ? "Updating…" : "Change Password"}
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
 
-      {admin && (
-      <>
-      <section
-        id="fbr-credentials"
-        style={{ padding: 16, border: "1px solid #e0e0e0", borderRadius: 8, background: "#fafafa" }}
-      >
-        <h3 style={{ margin: "0 0 8px", fontSize: 16 }}>Active FBR environment</h3>
-        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-          <button
-            type="button"
-            disabled={busy === "env" || useSandbox}
-            onClick={() => void onToggleEnvironment(true)}
-          >
-            Sandbox
-          </button>
-          <button
-            type="button"
-            disabled={busy === "env" || !useSandbox}
-            onClick={() => void onToggleEnvironment(false)}
-          >
-            Production
-          </button>
-          <span style={{ fontSize: 14 }}>
-            Active token:{" "}
-            <strong style={{ color: activeReady ? "#2a7" : "#c60" }}>
-              {activeReady ? "Ready" : "Not configured"}
-            </strong>
-          </span>
-        </div>
-      </section>
+      {admin ? (
+        <>
+          <Card id="fbr-credentials" className="border-fbr-border bg-fbr/20">
+            <CardHeader>
+              <CardTitle className="text-fbr-foreground">Active FBR Environment</CardTitle>
+            </CardHeader>
+            <CardContent className="flex flex-wrap items-center gap-3">
+              <Button type="button" variant={useSandbox ? "default" : "outline"} disabled={busy === "env"} onClick={() => void onToggleEnvironment(true)}>
+                Sandbox
+              </Button>
+              <Button type="button" variant={!useSandbox ? "default" : "outline"} disabled={busy === "env"} onClick={() => void onToggleEnvironment(false)}>
+                Production
+              </Button>
+              <span className="text-sm">
+                Active token:{" "}
+                <Badge variant={activeReady ? "success" : "warning"}>{activeReady ? "Ready" : "Not configured"}</Badge>
+              </span>
+            </CardContent>
+          </Card>
 
-      <form onSubmit={onSaveSandbox} style={{ display: "grid", gap: 10 }}>
-        <h3 style={{ margin: 0, fontSize: 16 }}>Sandbox bearer token</h3>
-        <p style={{ margin: 0, fontSize: 12, color: "#666" }}>
-          Optional host fallback: <code>FBR_SANDBOX_TOKEN</code>
-        </p>
-        <label style={{ display: "grid", gap: 4, fontSize: 14 }}>
-          New sandbox token
-          <input
-            type="password"
-            autoComplete="off"
-            value={sandboxToken}
-            onChange={(e) => setSandboxToken(e.target.value)}
-            placeholder="Sandbox token from FBR"
-            style={{ padding: 8 }}
-          />
-        </label>
-        <label style={{ display: "grid", gap: 4, fontSize: 14 }}>
-          Token expires (UTC date, from FBR letter)
-          <input type="date" value={sandboxExpires} onChange={(e) => setSandboxExpires(e.target.value)} />
-        </label>
-        <button type="submit" disabled={busy !== null}>
-          {busy === "sandbox" ? "Saving…" : "Save sandbox token"}
-        </button>
-      </form>
+          <Card>
+            <CardHeader>
+              <CardTitle>Sandbox Bearer Token</CardTitle>
+              <CardDescription>
+                Optional host fallback: <code>FBR_SANDBOX_TOKEN</code>
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={onSaveSandbox} className="grid gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="sandbox-token">New sandbox token</Label>
+                  <Input
+                    id="sandbox-token"
+                    type="password"
+                    autoComplete="off"
+                    value={sandboxToken}
+                    onChange={(e) => setSandboxToken(e.target.value)}
+                    placeholder="Sandbox Token From FBR"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="sandbox-exp">Token expires (UTC)</Label>
+                  <Input id="sandbox-exp" type="date" value={sandboxExpires} onChange={(e) => setSandboxExpires(e.target.value)} />
+                </div>
+                <Button type="submit" disabled={busy !== null}>
+                  {busy === "sandbox" ? "Saving…" : "Save Sandbox Token"}
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
 
-      <form onSubmit={onSaveProduction} style={{ display: "grid", gap: 10 }}>
-        <h3 style={{ margin: 0, fontSize: 16 }}>Production bearer token</h3>
-        <label style={{ display: "grid", gap: 4, fontSize: 14 }}>
-          New production token
-          <input
-            type="password"
-            autoComplete="off"
-            value={productionToken}
-            onChange={(e) => setProductionToken(e.target.value)}
-            placeholder="Production token from FBR"
-            style={{ padding: 8 }}
-          />
-        </label>
-        <label style={{ display: "grid", gap: 4, fontSize: 14 }}>
-          Token expires (UTC date)
-          <input type="date" value={productionExpires} onChange={(e) => setProductionExpires(e.target.value)} />
-        </label>
-        <button type="submit" disabled={busy !== null}>
-          {busy === "production" ? "Saving…" : "Save production token"}
-        </button>
-      </form>
-      </>
-      )}
+          <Card>
+            <CardHeader>
+              <CardTitle>Production Bearer Token</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={onSaveProduction} className="grid gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="prod-token">New production token</Label>
+                  <Input
+                    id="prod-token"
+                    type="password"
+                    autoComplete="off"
+                    value={productionToken}
+                    onChange={(e) => setProductionToken(e.target.value)}
+                    placeholder="Production Token From FBR"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="prod-exp">Token expires (UTC)</Label>
+                  <Input id="prod-exp" type="date" value={productionExpires} onChange={(e) => setProductionExpires(e.target.value)} />
+                </div>
+                <Button type="submit" disabled={busy !== null}>
+                  {busy === "production" ? "Saving…" : "Save Production Token"}
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
+        </>
+      ) : null}
 
-      {saved && (
-        <p style={{ margin: 0, color: "#2a7" }}>
-          {saved}
-          {admin ? " Run MedTax.Workers for queued FBR posts." : ""}
-        </p>
-      )}
-      {error && <p style={{ margin: 0, color: "crimson" }}>{error}</p>}
+      {saved ? (
+        <Alert className="border-success/30 bg-success/10">
+          <AlertDescription>
+            {saved}
+            {admin ? " Run MedTax.Workers for queued FBR posts." : ""}
+          </AlertDescription>
+        </Alert>
+      ) : null}
+      {error ? (
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      ) : null}
+
+      <ConfirmDialog
+        open={prodConfirmOpen}
+        onOpenChange={setProdConfirmOpen}
+        title="Switch to PRAL production?"
+        description="Live FBR posts will use the production URL. Confirm only when your production bearer token is saved."
+        confirmLabel="Use Production"
+        variant="destructive"
+        onConfirm={() => void applyEnvironment(false)}
+      />
     </div>
   );
 }

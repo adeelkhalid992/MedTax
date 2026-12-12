@@ -1,0 +1,34 @@
+---
+description: UTC instants, business dates, and LLM gate — no silent timezone bugs
+alwaysApply: true
+---
+
+# Date and time (MedTax + repo standard)
+
+Same policy as repo root [`.cursor/rules/datetime-timezone.mdc`](../../../.cursor/rules/datetime-timezone.mdc). **Always run the LLM gate** on date/time changes.
+
+## LLM gate (mandatory)
+
+On any new/changed date/time code → scan for forbidden patterns. If found, output **`Timezone violation`**, cite file:line, explain, propose fix; do not ignore.
+
+## MedTax specifics
+
+- SQL: see [`sql-migrations.mdc`](sql-migrations.mdc) — `DATETIME2` + `SYSUTCDATETIME()`, business columns `DATE`.
+- Dapper: `DapperDateOnlyConfiguration.Register()` in `AddMedTaxInfrastructure`.
+- Docs: [`docs/operations/datetime-and-timezones.md`](../../docs/operations/datetime-and-timezones.md).
+
+## Business "today" helper
+
+Use **`BusinessCalendar.TodayInPakistan()`** from `MedTax.Application.Common` for:
+- Dashboard "today" metrics
+- Default invoice/credit-note dates
+- Export file names with today's date
+
+```csharp
+using MedTax.Application.Common;
+
+var today = BusinessCalendar.TodayInPakistan();  // ✅
+var today = DateOnly.FromDateTime(DateTime.UtcNow); // ❌ Timezone violation
+```
+
+**Forbidden:** `DateTime.Now`, `GETDATE()`, `DateOnly.FromDateTime(DateTime.UtcNow)` for business "today".

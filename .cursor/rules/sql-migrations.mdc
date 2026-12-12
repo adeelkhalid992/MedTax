@@ -6,6 +6,8 @@ alwaysApply: false
 
 # SQL migrations (SQL Server)
 
+New/changed timestamps: follow **[datetime-timezone.mdc](datetime-timezone.mdc)** — `DATETIME2` + **`SYSUTCDATETIME()`** / `GETUTCDATE()` only; no **`GETDATE()`** for `*Utc` columns. Business dates: **`DATE`**.
+
 ## Layout and apply order
 
 - Scripts live in **`database/migrations/`**, run **in numeric order** on a dedicated database (e.g. `MedTax`):
@@ -19,6 +21,7 @@ alwaysApply: false
   8. `008_tenant_users.sql` — `tenant.Users` (login) + RLS predicate
   9. `009_credit_notes.sql` — `billing.CreditNotes` / `CreditNoteLines` + RLS
   10. `010_demo_emergency_outlet.sql` — second demo `org.Outlets` row (Emergency)
+  11. `014_dashboard_sample_data.sql` — **optional** dashboard demo billings (local/staging; skip with `apply-migrations -IncludeOptionalSeeds:$false` on production)
 - **No EF migrations.** Apply with SSMS, `sqlcmd`, or Azure Data Studio. Document new files in README; never rewrite shipped `001`/`002` — add **`004_description.sql`** for changes.
 
 ## Schemas (do not flatten to dbo)

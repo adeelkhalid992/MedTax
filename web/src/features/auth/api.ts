@@ -1,4 +1,4 @@
-import { apiFetch, setAuthToken, setOutletId, setUserRole } from "@/lib/api";
+import { apiFetch, setAuthExpiresUtc, setAuthToken, setOutletId, setUserRole } from "@/lib/api";
 
 export type LoginResponse = {
   accessToken: string;
@@ -15,6 +15,7 @@ export async function login(username: string, password: string, tenantSlug = "de
   });
   const data = (await res.json()) as LoginResponse;
   setAuthToken(data.accessToken);
+  setAuthExpiresUtc(data.expiresAtUtc);
   setOutletId(data.outletId);
   setUserRole(data.role);
   return data;

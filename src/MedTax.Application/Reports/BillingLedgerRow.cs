@@ -21,4 +21,6 @@ public sealed record BillingLedgerRow(
     bool? InvoicePraFailed,
     bool CreditNotePraApplicable,
     bool? CreditNotePraFailed,
-    FiscalStatus? LatestCreditNoteFiscalStatus);
+    FiscalStatus? LatestCreditNoteFiscalStatus,
+    string? LatestFiscalErrorMessage,
+    string? LatestProvincialErrorMessage);

@@ -4,6 +4,7 @@ using MedTax.Application.Abstractions.Security;
 using MedTax.Infrastructure.Persistence;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -15,7 +16,7 @@ namespace MedTax.Infrastructure.Hosting;
 /// </summary>
 public sealed class SeedAdminUserHostedService(
     ISqlConnectionFactory db,
-    ITenantRepository tenants,
+    IServiceProvider services,
     IPasswordHasher passwordHasher,
     IConfiguration configuration,
     ILogger<SeedAdminUserHostedService> logger) : IHostedService
@@ -35,6 +36,8 @@ public sealed class SeedAdminUserHostedService(
 
         var tenantSlug = (configuration["SeedAdmin:TenantSlug"] ?? "demo-medical").Trim().ToLowerInvariant();
         Guid? tenantId;
+        await using var scope = services.CreateAsyncScope();
+        var tenants = scope.ServiceProvider.GetRequiredService<ITenantRepository>();
         try
         {
             tenantId = await tenants.ResolveIdBySlugAsync(tenantSlug, cancellationToken);

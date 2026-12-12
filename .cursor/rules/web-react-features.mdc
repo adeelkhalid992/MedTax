@@ -33,6 +33,7 @@ lib/
 ## Style
 
 - Keep components focused; avoid new UI libraries unless requested. Match existing inline layout patterns in patients/billing forms.
+- **Label copy**: title case for all UI labels — see `ui-label-copy.mdc` and `lib/text/uiLabelCase.ts` (`Label` auto-formats string children).
 
 ## Build
 

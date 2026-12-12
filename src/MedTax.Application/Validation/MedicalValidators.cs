@@ -1,5 +1,6 @@
 using FluentValidation;
 using MedTax.Application.Billing;
+using MedTax.Application.Abstractions.Reference;
 using MedTax.Application.Patients;
 using Pakistan.Fiscal.Core.Validation;
 
@@ -7,11 +8,18 @@ namespace MedTax.Application.Validation;
 
 public sealed class RegisterPatientCommandValidator : AbstractValidator<RegisterPatientCommand>
 {
-    public RegisterPatientCommandValidator()
+    public RegisterPatientCommandValidator(IGeoReferenceService geo)
     {
         RuleFor(x => x.Name).NotEmpty().MaximumLength(FieldLimits.PatientNameMax);
-        RuleFor(x => x.Province).NotEmpty().MaximumLength(50);
+        RuleFor(x => x.Province)
+            .NotEmpty()
+            .MaximumLength(50)
+            .Must(p => geo.TryGetCanonicalProvince(p, out _))
+            .WithMessage("Province must be a valid Pakistan province or territory.");
         RuleFor(x => x.District).NotEmpty().MaximumLength(100);
+        RuleFor(x => x)
+            .Must(c => geo.IsValidPair(c.Province, c.District))
+            .WithMessage("District must belong to the selected province.");
         RuleFor(x => x.Cnic)
             .Must(c => string.IsNullOrWhiteSpace(c) || FieldNormalizer.IsValidCnic(c))
             .WithMessage("CNIC must be exactly 13 digits.");
