@@ -2,7 +2,9 @@ using Dapper;
 using MedTax.Application.Abstractions.Persistence;
 using MedTax.Application.Abstractions.Security;
 using MedTax.Infrastructure.Persistence;
+using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -14,7 +16,7 @@ namespace MedTax.Infrastructure.Hosting;
 /// </summary>
 public sealed class SeedAdminUserHostedService(
     ISqlConnectionFactory db,
-    ITenantRepository tenants,
+    IServiceProvider services,
     IPasswordHasher passwordHasher,
     IConfiguration configuration,
     ILogger<SeedAdminUserHostedService> logger) : IHostedService
@@ -33,7 +35,25 @@ public sealed class SeedAdminUserHostedService(
         var rotate = configuration.GetValue("SeedAdmin:RotatePassword", false);
 
         var tenantSlug = (configuration["SeedAdmin:TenantSlug"] ?? "demo-medical").Trim().ToLowerInvariant();
-        var tenantId = await tenants.ResolveIdBySlugAsync(tenantSlug, cancellationToken);
+        Guid? tenantId;
+        await using var scope = services.CreateAsyncScope();
+        var tenants = scope.ServiceProvider.GetRequiredService<ITenantRepository>();
+        try
+        {
+            tenantId = await tenants.ResolveIdBySlugAsync(tenantSlug, cancellationToken);
+        }
+        catch (SqlException ex) when (ex.Number == 208 /* Invalid object name */)
+        {
+            // Schema not ready (migrations not applied yet). Never crash the API on startup.
+            logger.LogWarning(ex, "Seed admin skipped: database schema not ready (run MedTax migrations).");
+            return;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Seed admin skipped due to unexpected error.");
+            return;
+        }
+
         if (tenantId is null)
         {
             logger.LogWarning("Seed admin skipped: tenant slug '{TenantSlug}' not found.", tenantSlug);
@@ -49,24 +69,43 @@ public sealed class SeedAdminUserHostedService(
         }
         else
         {
-            await using var conn = await db.OpenAsync(InMemorySeed.DemoTenantId, cancellationToken, bypassRls: true);
-            var resolvedOutletId = await conn.QuerySingleOrDefaultAsync<Guid?>(
-                """
-                SELECT TOP (1) Id
-                FROM org.Outlets
-                WHERE TenantId = @tenantId AND IsActive = 1
-                ORDER BY Name
-                """,
-                new { tenantId });
-            if (resolvedOutletId is null)
+            try
             {
-                logger.LogWarning("Seed admin skipped: tenant '{TenantId}' has no active outlets.", tenantId);
+                await using var conn = await db.OpenAsync(tenantId.Value, cancellationToken, bypassRls: true);
+                var resolvedOutletId = await conn.QuerySingleOrDefaultAsync<Guid?>(
+                    """
+                    SELECT TOP (1) Id
+                    FROM org.Outlets
+                    WHERE TenantId = @tenantId AND IsActive = 1
+                    ORDER BY Name
+                    """,
+                    new { tenantId });
+                if (resolvedOutletId is null)
+                {
+                    logger.LogWarning("Seed admin skipped: tenant '{TenantId}' has no active outlets.", tenantId);
+                    return;
+                }
+                outletId = resolvedOutletId.Value;
+            }
+            catch (SqlException ex) when (ex.Number == 208 /* Invalid object name */)
+            {
+                logger.LogWarning(ex, "Seed admin skipped: database schema not ready (run MedTax migrations).");
                 return;
             }
-            outletId = resolvedOutletId.Value;
         }
 
-        await SeedOrRotateAsync(tenantId.Value, username, password, role, outletId, rotate, cancellationToken);
+        try
+        {
+            await SeedOrRotateAsync(tenantId.Value, username, password, role, outletId, rotate, cancellationToken);
+        }
+        catch (SqlException ex) when (ex.Number == 208 /* Invalid object name */)
+        {
+            logger.LogWarning(ex, "Seed admin skipped: database schema not ready (run MedTax migrations).");
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Seed admin skipped due to unexpected error.");
+        }
     }
 
     private async Task SeedOrRotateAsync(

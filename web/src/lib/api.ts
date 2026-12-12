@@ -1,3 +1,5 @@
+import { AUTH_STORAGE, endAuthSession, scheduleAuthExpiry } from "./authSession";
+
 function resolveApiBase(): string {
   const raw = import.meta.env.VITE_API_URL;
   if (typeof raw === "string" && raw.trim() !== "") {
@@ -9,30 +11,51 @@ function resolveApiBase(): string {
 export const API_BASE = resolveApiBase();
 const API = API_BASE;
 
-export function getAuthToken(): string | null {
-  return localStorage.getItem("hospital_fbr_token");
+function tokenIsExpired(): boolean {
+  const raw = localStorage.getItem(AUTH_STORAGE.expiresUtc);
+  if (!raw) return false;
+  const expiresMs = Date.parse(raw);
+  if (Number.isNaN(expiresMs)) return false;
+  return Date.now() >= expiresMs;
 }
 
-const OUTLET_KEY = "hospital_fbr_outlet";
-const ROLE_KEY = "hospital_fbr_role";
+function readAuthToken(): string | null {
+  return localStorage.getItem(AUTH_STORAGE.token);
+}
+
+export function getAuthToken(): string | null {
+  const token = readAuthToken();
+  if (!token) return null;
+  if (tokenIsExpired()) {
+    endAuthSession();
+    return null;
+  }
+  return token;
+}
 
 export function setAuthToken(token: string | null) {
-  if (token) localStorage.setItem("hospital_fbr_token", token);
-  else localStorage.removeItem("hospital_fbr_token");
+  if (token) localStorage.setItem(AUTH_STORAGE.token, token);
+  else localStorage.removeItem(AUTH_STORAGE.token);
+}
+
+export function setAuthExpiresUtc(expiresAtUtc: string | null) {
+  if (expiresAtUtc) localStorage.setItem(AUTH_STORAGE.expiresUtc, expiresAtUtc);
+  else localStorage.removeItem(AUTH_STORAGE.expiresUtc);
+  scheduleAuthExpiry(expiresAtUtc);
 }
 
 export function setOutletId(outletId: string | null) {
-  if (outletId) localStorage.setItem(OUTLET_KEY, outletId);
-  else localStorage.removeItem(OUTLET_KEY);
+  if (outletId) localStorage.setItem(AUTH_STORAGE.outlet, outletId);
+  else localStorage.removeItem(AUTH_STORAGE.outlet);
 }
 
 export function setUserRole(role: string | null) {
-  if (role) localStorage.setItem(ROLE_KEY, role);
-  else localStorage.removeItem(ROLE_KEY);
+  if (role) localStorage.setItem(AUTH_STORAGE.role, role);
+  else localStorage.removeItem(AUTH_STORAGE.role);
 }
 
 export function getUserRole(): string | null {
-  return localStorage.getItem(ROLE_KEY);
+  return localStorage.getItem(AUTH_STORAGE.role);
 }
 
 export function isTenantAdmin(): boolean {
@@ -40,29 +63,62 @@ export function isTenantAdmin(): boolean {
 }
 
 export function logout() {
-  setAuthToken(null);
-  setOutletId(null);
-  setUserRole(null);
+  endAuthSession();
 }
 
 export function getOutletId(): string {
   return (
-    localStorage.getItem(OUTLET_KEY) ??
+    localStorage.getItem(AUTH_STORAGE.outlet) ??
     import.meta.env.VITE_OUTLET_ID ??
     "22222222-2222-2222-2222-222222222222"
   );
 }
 
-export async function apiFetch(path: string, init: RequestInit = {}) {
-  const headers = new Headers(init.headers);
-  headers.set("Content-Type", "application/json");
+function isLoginPath(path: string): boolean {
+  return path.startsWith("/api/v1/auth/login");
+}
+
+function buildAuthHeaders(initHeaders?: HeadersInit): { headers: Headers; bearerSent: boolean } {
+  const headers = new Headers(initHeaders);
+  if (!headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+
   const token = getAuthToken();
-  if (token) headers.set("Authorization", `Bearer ${token}`);
-  const tenant = import.meta.env.VITE_TENANT_ID;
-  const outlet = import.meta.env.VITE_OUTLET_ID;
-  if (!token && tenant) headers.set("X-Tenant-Id", tenant);
-  if (!token && outlet) headers.set("X-Outlet-Id", outlet);
+  let bearerSent = false;
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+    bearerSent = true;
+  } else {
+    const tenant = import.meta.env.VITE_TENANT_ID;
+    const outlet = import.meta.env.VITE_OUTLET_ID;
+    if (tenant) headers.set("X-Tenant-Id", tenant);
+    if (outlet) headers.set("X-Outlet-Id", outlet);
+  }
+
+  return { headers, bearerSent };
+}
+
+async function handleResponseAuth(res: Response, path: string, bearerSent: boolean) {
+  if (res.status === 401 && bearerSent && !isLoginPath(path)) {
+    endAuthSession();
+  }
+}
+
+export async function apiFetch(path: string, init: RequestInit = {}) {
+  const { headers, bearerSent } = buildAuthHeaders(init.headers);
   const res = await fetch(`${API}${path}`, { ...init, headers });
+  await handleResponseAuth(res, path, bearerSent);
+  if (!res.ok) throw new Error(await res.text());
+  return res;
+}
+
+/** Authenticated fetch for non-JSON bodies (e.g. CSV download). */
+export async function apiFetchRaw(path: string, init: RequestInit = {}) {
+  const { headers, bearerSent } = buildAuthHeaders(init.headers);
+  headers.delete("Content-Type");
+  const res = await fetch(`${API}${path}`, { ...init, headers });
+  await handleResponseAuth(res, path, bearerSent);
   if (!res.ok) throw new Error(await res.text());
   return res;
 }

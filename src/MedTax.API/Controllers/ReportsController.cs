@@ -67,7 +67,7 @@ public sealed class ReportsController(ITenantContext tenant) : ControllerBase
     {
         var rows = await handler.HandleAsync(tenant.TenantId!.Value, from, to, outletId, ct);
         var csv = ServiceRevenueCsv.Format(rows);
-        var fileName = $"service-revenue-{DateOnly.FromDateTime(DateTime.UtcNow):yyyy-MM-dd}.csv";
+        var fileName = $"service-revenue-{MedTax.Application.Common.BusinessCalendar.TodayInPakistan():yyyy-MM-dd}.csv";
         return File(Encoding.UTF8.GetBytes(csv), "text/csv", fileName);
     }
 
@@ -83,7 +83,7 @@ public sealed class ReportsController(ITenantContext tenant) : ControllerBase
     {
         var rows = await handler.HandleAsync(tenant.TenantId!.Value, from, to, outletId, patientId, search, ct);
         var csv = BillingLedgerCsv.Format(rows);
-        var fileName = $"billing-ledger-{DateOnly.FromDateTime(DateTime.UtcNow):yyyy-MM-dd}.csv";
+        var fileName = $"billing-ledger-{MedTax.Application.Common.BusinessCalendar.TodayInPakistan():yyyy-MM-dd}.csv";
         return File(Encoding.UTF8.GetBytes(csv), "text/csv", fileName);
     }
 
@@ -107,7 +107,7 @@ public sealed class ReportsController(ITenantContext tenant) : ControllerBase
     {
         var rows = await handler.HandleAsync(tenant.TenantId!.Value, from, to, ct);
         var csv = SubmissionLogsCsv.FormatFiscal(rows);
-        var fileName = $"fbr-submission-log-{DateOnly.FromDateTime(DateTime.UtcNow):yyyy-MM-dd}.csv";
+        var fileName = $"fbr-submission-log-{MedTax.Application.Common.BusinessCalendar.TodayInPakistan():yyyy-MM-dd}.csv";
         return File(Encoding.UTF8.GetBytes(csv), "text/csv", fileName);
     }
 
@@ -131,7 +131,7 @@ public sealed class ReportsController(ITenantContext tenant) : ControllerBase
     {
         var rows = await handler.HandleAsync(tenant.TenantId!.Value, from, to, ct);
         var csv = SubmissionLogsCsv.FormatProvincial(rows);
-        var fileName = $"pra-submission-log-{DateOnly.FromDateTime(DateTime.UtcNow):yyyy-MM-dd}.csv";
+        var fileName = $"pra-submission-log-{MedTax.Application.Common.BusinessCalendar.TodayInPakistan():yyyy-MM-dd}.csv";
         return File(Encoding.UTF8.GetBytes(csv), "text/csv", fileName);
     }
 }

@@ -1,0 +1,56 @@
+---
+description: Pagination patterns for MedTax API and frontend
+globs: "**/*.{ts,tsx,cs}"
+alwaysApply: false
+---
+
+# MedTax Pagination
+
+## API Endpoints
+
+All list endpoints return `PagedResult<T>`:
+
+```csharp
+// Application/Common/PagedResult.cs
+public record PagedResult<T>(
+    IReadOnlyList<T> Items,
+    int TotalCount,
+    int Page,
+    int PageSize)
+{
+    public int TotalPages => (int)Math.Ceiling(TotalCount / (double)PageSize);
+}
+```
+
+## Frontend Hooks
+
+Use TanStack Query with `signal` for cancellation:
+
+```tsx
+// features/<name>/api.ts
+export async function fetchItems(params: PagedQuery, signal?: AbortSignal) {
+  return apiFetch<PagedResult<Item>>('/api/v1/items', { params, signal });
+}
+
+// features/<name>/hooks/useItems.ts
+export function useItems(params: PagedQuery) {
+  return useQuery({
+    queryKey: ['items', params],
+    queryFn: ({ signal }) => fetchItems(params, signal),
+    placeholderData: keepPreviousData,
+  });
+}
+```
+
+## List Screens
+
+- Patients: paginated with search
+- Billing ledger: paginated with date/outlet filters
+- Reports: paginated with export option
+- Settings lists: paginated when >50 items expected
+
+## Defaults
+
+- Page size: 20 (ledger), 50 (patients)
+- Max page size: 100
+- Sort: `CreatedAtUtc DESC` (most recent first)

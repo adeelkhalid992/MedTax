@@ -9,7 +9,7 @@ MedTax posts to **FBR (PRAL)** and **Punjab PRA** asynchronously. The API enqueu
 | API | 5080 | `dotnet run --project src/MedTax.API --launch-profile Docker` |
 | Workers | 5081 | `dotnet run --project src/MedTax.Workers` |
 
-- SQL (Docker): `127.0.0.1,14334` when using the API Docker profile.
+- SQL (Docker): `127.0.0.1,14335` when using the API Docker profile.
 - Dashboard **Outbox pending** and **worker health** (`GET /api/v1/ops/worker-health`) show whether messages are waiting and workers are reachable.
 
 ## Message types

@@ -6,8 +6,8 @@ services:
       ACCEPT_EULA: "Y"
       MSSQL_SA_PASSWORD: "YourStrong!Passw0rd"
     ports:
-      # 14334 avoids MedCounter (14333) and default host SQL (1433).
-      - "14334:1433"
+      # 14335 — MedCounter uses 14333; HospitalFbr often binds 14334; host SQL may use 1433.
+      - "14335:1433"
     volumes:
       - MedTax_sql_data:/var/opt/mssql
     healthcheck:

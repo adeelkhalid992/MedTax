@@ -1,4 +1,23 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { PageHeader } from "@/components/PageHeader";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { FIELD_LIMITS } from "@/lib/validation/fieldLimits";
 import {
   createOutlet,
@@ -8,11 +27,12 @@ import {
 } from "../api";
 
 export function OutletsAdminPage() {
+  const addTriggerRef = useRef<HTMLButtonElement>(null);
   const [items, setItems] = useState<TenantOutletAdmin[]>([]);
-  const [name, setName] = useState("");
+  const [dialogOpen, setDialogOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [editName, setEditName] = useState("");
-  const [editActive, setEditActive] = useState(true);
+  const [name, setName] = useState("");
+  const [isActive, setIsActive] = useState(true);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -24,14 +44,29 @@ export function OutletsAdminPage() {
     reload();
   }, []);
 
-  function startEdit(item: TenantOutletAdmin) {
-    setEditingId(item.id);
-    setEditName(item.name);
-    setEditActive(item.isActive);
+  function openCreate() {
+    setEditingId(null);
+    setName("");
+    setIsActive(true);
     setError("");
+    setDialogOpen(true);
   }
 
-  async function onCreate(e: React.FormEvent) {
+  function startEdit(item: TenantOutletAdmin) {
+    setEditingId(item.id);
+    setName(item.name);
+    setIsActive(item.isActive);
+    setError("");
+    setDialogOpen(true);
+  }
+
+  function closeDialog() {
+    setDialogOpen(false);
+    setEditingId(null);
+    window.requestAnimationFrame(() => addTriggerRef.current?.focus());
+  }
+
+  async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
     const trimmed = name.trim();
@@ -41,97 +76,92 @@ export function OutletsAdminPage() {
     }
     setBusy(true);
     try {
-      await createOutlet(trimmed);
-      setName("");
+      if (editingId) {
+        await updateOutlet(editingId, { name: trimmed, isActive });
+      } else {
+        await createOutlet(trimmed);
+      }
+      closeDialog();
       reload();
     } catch {
-      setError("Could not create outlet (duplicate name?)");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function onSaveEdit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!editingId) return;
-    setError("");
-    const trimmed = editName.trim();
-    if (trimmed.length < FIELD_LIMITS.outletNameMin || trimmed.length > FIELD_LIMITS.outletNameMax) {
-      setError(`Outlet name must be ${FIELD_LIMITS.outletNameMin}–${FIELD_LIMITS.outletNameMax} characters`);
-      return;
-    }
-    setBusy(true);
-    try {
-      await updateOutlet(editingId, { name: trimmed, isActive: editActive });
-      setEditingId(null);
-      reload();
-    } catch {
-      setError("Could not update outlet (last active branch or duplicate name?)");
+      setError(
+        editingId ? "Could not update outlet (last active branch or duplicate name?)" : "Could not create outlet (duplicate name?)",
+      );
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <div style={{ display: "grid", gap: 20 }}>
-      <header>
-        <h2 style={{ margin: 0 }}>Outlets / branches</h2>
-        <p style={{ margin: "6px 0 0", color: "#666", fontSize: 14 }}>
-          Billings tag the selected outlet. Deactivate instead of delete to hide from billing clerks.
-        </p>
-      </header>
+    <div className="mx-auto grid max-w-3xl gap-6">
+      <PageHeader
+        title="Outlets / branches"
+        description="Billings tag the selected outlet. Deactivate instead of delete to hide from billing clerks."
+        primaryAction={
+          <Button ref={addTriggerRef} type="button" onClick={openCreate}>
+            Add outlet
+          </Button>
+        }
+      />
 
-      <form onSubmit={onCreate} style={{ display: "grid", gap: 10, maxWidth: 400 }}>
-        <h3 style={{ margin: 0, fontSize: 16 }}>Add outlet</h3>
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Branch name" />
-        <button type="submit" disabled={busy}>
-          {busy ? "Saving…" : "Create outlet"}
-        </button>
-      </form>
-
-      {editingId && (
-        <form onSubmit={onSaveEdit} style={{ display: "grid", gap: 10, maxWidth: 400, padding: 12, border: "1px solid #ddd", borderRadius: 8 }}>
-          <h3 style={{ margin: 0, fontSize: 16 }}>Edit outlet</h3>
-          <input value={editName} onChange={(e) => setEditName(e.target.value)} />
-          <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
-            <input type="checkbox" checked={editActive} onChange={(e) => setEditActive(e.target.checked)} />
-            Active (shown on billing)
-          </label>
-          <div style={{ display: "flex", gap: 8 }}>
-            <button type="submit" disabled={busy}>
-              Save
-            </button>
-            <button type="button" onClick={() => setEditingId(null)}>
-              Cancel
-            </button>
-          </div>
-        </form>
-      )}
-
-      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
-        <thead>
-          <tr>
-            <th align="left">Name</th>
-            <th align="left">Status</th>
-            <th align="left">Actions</th>
-          </tr>
-        </thead>
-        <tbody>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Name</TableHead>
+            <TableHead>Status</TableHead>
+            <TableHead className="text-right">Actions</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           {items.map((o) => (
-            <tr key={o.id}>
-              <td>{o.name}</td>
-              <td>{o.isActive ? "Active" : "Inactive"}</td>
-              <td>
-                <button type="button" disabled={busy} onClick={() => startEdit(o)}>
+            <TableRow key={o.id}>
+              <TableCell>{o.name}</TableCell>
+              <TableCell>{o.isActive ? "Active" : "Inactive"}</TableCell>
+              <TableCell className="text-right">
+                <Button type="button" size="sm" variant="outline" onClick={() => startEdit(o)}>
                   Edit
-                </button>
-              </td>
-            </tr>
+                </Button>
+              </TableCell>
+            </TableRow>
           ))}
-        </tbody>
-      </table>
+        </TableBody>
+      </Table>
 
-      {error && <p style={{ color: "crimson", margin: 0 }}>{error}</p>}
+      <Dialog open={dialogOpen} onOpenChange={(o) => !o && closeDialog()}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{editingId ? "Edit outlet" : "Add outlet"}</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={onSubmit} className="grid gap-4">
+            <div className="grid gap-2">
+              <Label htmlFor="outlet-name">Branch name</Label>
+              <Input id="outlet-name" value={name} onChange={(e) => setName(e.target.value)} required />
+            </div>
+            {editingId ? (
+              <label className="flex cursor-pointer items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="size-4 rounded border-input"
+                  checked={isActive}
+                  onChange={(e) => setIsActive(e.target.checked)}
+                />
+                Active (shown on billing)
+              </label>
+            ) : null}
+            {error ? <p className="text-sm text-destructive">{error}</p> : null}
+            <DialogFooter className="px-0 pb-0">
+              <Button type="button" variant="outline" onClick={closeDialog}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={busy}>
+                {busy ? "Saving…" : editingId ? "Save" : "Create outlet"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {error && !dialogOpen ? <p className="text-sm text-destructive">{error}</p> : null}
     </div>
   );
 }

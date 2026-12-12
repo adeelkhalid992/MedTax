@@ -1,7 +1,7 @@
 .ops-markdown {
   font-size: 14px;
   line-height: 1.6;
-  color: #1a1a1a;
+  color: hsl(var(--foreground));
 }
 
 .ops-markdown :first-child {
@@ -23,7 +23,7 @@
   margin: 20px 0 8px;
   font-size: 1.1rem;
   font-weight: 600;
-  border-bottom: 1px solid #eee;
+  border-bottom: 1px solid hsl(var(--border));
   padding-bottom: 4px;
 }
 
@@ -56,19 +56,15 @@
 }
 
 .ops-markdown a {
-  color: #2563eb;
+  color: hsl(var(--primary));
   text-decoration: underline;
   text-underline-offset: 2px;
-}
-
-.ops-markdown a:hover {
-  color: #1d4ed8;
 }
 
 .ops-markdown code {
   font-family: ui-monospace, Consolas, monospace;
   font-size: 0.92em;
-  background: #f4f4f5;
+  background: hsl(var(--muted));
   border-radius: 4px;
   padding: 0.1em 0.35em;
 }
@@ -76,9 +72,9 @@
 .ops-markdown pre {
   margin: 0 0 12px;
   padding: 12px 14px;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
+  background: hsl(var(--muted) / 0.5);
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius-md);
   overflow-x: auto;
 }
 
@@ -98,27 +94,35 @@
 
 .ops-markdown th,
 .ops-markdown td {
-  border: 1px solid #e0e0e0;
-  padding: 8px 10px;
+  border: 1px solid hsl(var(--input));
+  padding: 10px 12px;
   text-align: left;
   vertical-align: top;
 }
 
 .ops-markdown th {
-  background: #f9fafb;
+  background: hsl(var(--muted));
+  font-size: 0.75rem;
   font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: hsl(var(--foreground));
+}
+
+.ops-markdown tbody tr:nth-child(even) {
+  background: hsl(var(--muted) / 0.35);
 }
 
 .ops-markdown blockquote {
   margin: 0 0 12px;
   padding: 8px 12px;
-  border-left: 3px solid #3b6ea8;
-  background: #f7fafc;
-  color: #444;
+  border-left: 3px solid hsl(var(--primary));
+  background: hsl(var(--muted) / 0.4);
+  color: hsl(var(--muted-foreground));
 }
 
 .ops-markdown hr {
   border: none;
-  border-top: 1px solid #e5e7eb;
+  border-top: 1px solid hsl(var(--border));
   margin: 20px 0;
 }

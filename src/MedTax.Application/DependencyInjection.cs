@@ -5,6 +5,7 @@ using MedTax.Application.Catalog;
 using MedTax.Application.Fiscal;
 using MedTax.Application.Org;
 using MedTax.Application.Patients;
+using MedTax.Application.Reference;
 using MedTax.Application.Ops;
 using MedTax.Application.Reports;
 using MedTax.Application.Users;
@@ -28,6 +29,7 @@ public static class DependencyInjection
         services.AddScoped<CreateOutletHandler>();
         services.AddScoped<UpdateOutletHandler>();
         services.AddScoped<RegisterPatientHandler>();
+        services.AddScoped<GeoReferenceQueryHandler>();
         services.AddScoped<ListPatientBillingsHandler>();
         services.AddScoped<UpsertCatalogServiceHandler>();
         services.AddScoped<CreateBillingHandler>();

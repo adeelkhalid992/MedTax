@@ -1,14 +1,44 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { PageHeader } from "@/components/PageHeader";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { FIELD_LIMITS } from "@/lib/validation/fieldLimits";
 import { createTenantUser, fetchTenantUsers, updateTenantUser, type TenantUserAccount } from "../api";
 
+type UserDialogMode = "create" | "reset-password" | null;
+
 export function UsersAdminPage() {
+  const addTriggerRef = useRef<HTMLButtonElement>(null);
   const [users, setUsers] = useState<TenantUserAccount[]>([]);
+  const [dialogMode, setDialogMode] = useState<UserDialogMode>(null);
+  const [editingUser, setEditingUser] = useState<TenantUserAccount | null>(null);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [createRole, setCreateRole] = useState<"Admin" | "BillingClerk">("BillingClerk");
   const [resetPassword, setResetPassword] = useState("");
-  const [editingId, setEditingId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -19,6 +49,28 @@ export function UsersAdminPage() {
   useEffect(() => {
     reload();
   }, []);
+
+  function openCreate() {
+    setDialogMode("create");
+    setEditingUser(null);
+    setUsername("");
+    setPassword("");
+    setCreateRole("BillingClerk");
+    setError("");
+  }
+
+  function openResetPassword(user: TenantUserAccount) {
+    setDialogMode("reset-password");
+    setEditingUser(user);
+    setResetPassword("");
+    setError("");
+  }
+
+  function closeDialog() {
+    setDialogMode(null);
+    setEditingUser(null);
+    window.requestAnimationFrame(() => addTriggerRef.current?.focus());
+  }
 
   async function onCreate(e: React.FormEvent) {
     e.preventDefault();
@@ -35,8 +87,7 @@ export function UsersAdminPage() {
     setBusy(true);
     try {
       await createTenantUser(name, password, createRole);
-      setUsername("");
-      setPassword("");
+      closeDialog();
       reload();
     } catch {
       setError("Could not create user (duplicate username?)");
@@ -45,31 +96,26 @@ export function UsersAdminPage() {
     }
   }
 
-  function startEdit(user: TenantUserAccount) {
-    setEditingId(user.id);
-    setResetPassword("");
-    setError("");
-  }
-
-  async function onSaveEdit(e: React.FormEvent) {
+  async function onSavePassword(e: React.FormEvent) {
     e.preventDefault();
-    if (!editingId) return;
-    const row = users.find((u) => u.id === editingId);
-    if (!row) return;
+    if (!editingUser) return;
     setError("");
     if (resetPassword.length > 0 && resetPassword.length < 8) {
       setError("New password must be at least 8 characters");
       return;
     }
+    if (resetPassword.length === 0) {
+      setError("Enter a new password");
+      return;
+    }
     setBusy(true);
     try {
-      await updateTenantUser(editingId, {
-        role: row.role,
-        isActive: row.isActive,
-        newPassword: resetPassword.length > 0 ? resetPassword : undefined,
+      await updateTenantUser(editingUser.id, {
+        role: editingUser.role,
+        isActive: editingUser.isActive,
+        newPassword: resetPassword,
       });
-      setEditingId(null);
-      setResetPassword("");
+      closeDialog();
       reload();
     } catch {
       setError("Could not update user");
@@ -92,91 +138,126 @@ export function UsersAdminPage() {
   }
 
   return (
-    <div style={{ display: "grid", gap: 20 }}>
-      <header>
-        <h2 style={{ margin: 0 }}>Tenant users</h2>
-        <p style={{ margin: "6px 0 0", color: "#666", fontSize: 14 }}>
-          Admin accounts for this hospital tenant. New users inherit your current outlet as their default login outlet.
-        </p>
-      </header>
+    <div className="mx-auto grid max-w-4xl gap-6">
+      <PageHeader
+        title="Tenant users"
+        description="Admin accounts for this hospital tenant. New users inherit your current outlet as their default login outlet."
+        primaryAction={
+          <Button ref={addTriggerRef} type="button" onClick={openCreate}>
+            Add user
+          </Button>
+        }
+      />
 
-      <form onSubmit={onCreate} style={{ display: "grid", gap: 10, maxWidth: 400 }}>
-        <h3 style={{ margin: 0, fontSize: 16 }}>Add user</h3>
-        <input
-          value={username}
-          onChange={(e) => setUsername(e.target.value)}
-          placeholder="Username"
-          autoComplete="off"
-        />
-        <input
-          type="password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          placeholder="Temporary password (min 8)"
-          autoComplete="new-password"
-        />
-        <label style={{ display: "grid", gap: 4, fontSize: 14 }}>
-          Role
-          <select value={createRole} onChange={(e) => setCreateRole(e.target.value as "Admin" | "BillingClerk")}>
-            <option value="BillingClerk">Billing clerk — patients, billing, reports</option>
-            <option value="Admin">Admin — full tenant access</option>
-          </select>
-        </label>
-        <button type="submit" disabled={busy}>
-          {busy ? "Saving…" : "Create user"}
-        </button>
-      </form>
-
-      {editingId && (
-        <form onSubmit={onSaveEdit} style={{ display: "grid", gap: 10, maxWidth: 400, padding: 12, border: "1px solid #ddd", borderRadius: 8 }}>
-          <h3 style={{ margin: 0, fontSize: 16 }}>Reset password</h3>
-          <input
-            type="password"
-            value={resetPassword}
-            onChange={(e) => setResetPassword(e.target.value)}
-            placeholder="New password (optional)"
-            autoComplete="new-password"
-          />
-          <div style={{ display: "flex", gap: 8 }}>
-            <button type="submit" disabled={busy}>
-              Save password
-            </button>
-            <button type="button" onClick={() => setEditingId(null)}>
-              Cancel
-            </button>
-          </div>
-        </form>
-      )}
-
-      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
-        <thead>
-          <tr>
-            <th align="left">Username</th>
-            <th align="left">Role</th>
-            <th align="left">Status</th>
-            <th align="left">Actions</th>
-          </tr>
-        </thead>
-        <tbody>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Username</TableHead>
+            <TableHead>Role</TableHead>
+            <TableHead>Status</TableHead>
+            <TableHead className="text-right">Actions</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           {users.map((u) => (
-            <tr key={u.id}>
-              <td>{u.username}</td>
-              <td>{u.role}</td>
-              <td>{u.isActive ? "Active" : "Inactive"}</td>
-              <td style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                <button type="button" disabled={busy} onClick={() => startEdit(u)}>
-                  Reset password
-                </button>
-                <button type="button" disabled={busy} onClick={() => void toggleActive(u)}>
-                  {u.isActive ? "Deactivate" : "Activate"}
-                </button>
-              </td>
-            </tr>
+            <TableRow key={u.id}>
+              <TableCell>{u.username}</TableCell>
+              <TableCell>{u.role}</TableCell>
+              <TableCell>{u.isActive ? "Active" : "Inactive"}</TableCell>
+              <TableCell className="text-right">
+                <div className="flex justify-end gap-1">
+                  <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => openResetPassword(u)}>
+                    Reset password
+                  </Button>
+                  <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void toggleActive(u)}>
+                    {u.isActive ? "Deactivate" : "Activate"}
+                  </Button>
+                </div>
+              </TableCell>
+            </TableRow>
           ))}
-        </tbody>
-      </table>
+        </TableBody>
+      </Table>
 
-      {error && <p style={{ color: "crimson", margin: 0 }}>{error}</p>}
+      <Dialog open={dialogMode !== null} onOpenChange={(o) => !o && closeDialog()}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{dialogMode === "create" ? "Add user" : "Reset password"}</DialogTitle>
+          </DialogHeader>
+          {dialogMode === "create" ? (
+            <form onSubmit={onCreate} className="grid gap-4">
+              <div className="grid gap-2">
+                <Label htmlFor="user-name">Username</Label>
+                <Input
+                  id="user-name"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  autoComplete="off"
+                  required
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="user-pass">Temporary password</Label>
+                <Input
+                  id="user-pass"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  autoComplete="new-password"
+                  required
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label>Role</Label>
+                <Select value={createRole} onValueChange={(v) => setCreateRole(v as "Admin" | "BillingClerk")}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="BillingClerk">Billing clerk — Patients, Billing, Reports</SelectItem>
+                    <SelectItem value="Admin">Admin — Full tenant access</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              {error ? <p className="text-sm text-destructive">{error}</p> : null}
+              <DialogFooter className="px-0 pb-0">
+                <Button type="button" variant="outline" onClick={closeDialog}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={busy}>
+                  {busy ? "Saving…" : "Create user"}
+                </Button>
+              </DialogFooter>
+            </form>
+          ) : (
+            <form onSubmit={onSavePassword} className="grid gap-4">
+              <p className="text-sm text-muted-foreground">User: {editingUser?.username}</p>
+              <div className="grid gap-2">
+                <Label htmlFor="reset-pass">New password</Label>
+                <Input
+                  id="reset-pass"
+                  type="password"
+                  value={resetPassword}
+                  onChange={(e) => setResetPassword(e.target.value)}
+                  autoComplete="new-password"
+                  required
+                />
+              </div>
+              {error ? <p className="text-sm text-destructive">{error}</p> : null}
+              <DialogFooter className="px-0 pb-0">
+                <Button type="button" variant="outline" onClick={closeDialog}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={busy}>
+                  {busy ? "Saving…" : "Save password"}
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {error && dialogMode === null ? <p className="text-sm text-destructive">{error}</p> : null}
     </div>
   );
 }

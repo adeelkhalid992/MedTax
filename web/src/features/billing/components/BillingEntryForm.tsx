@@ -1,6 +1,31 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
+import { CollapsibleSection } from "@/components/CollapsibleSection";
+import { PageHeader } from "@/components/PageHeader";
+import { BillingFormSkeleton } from "@/components/skeletons/BillingFormSkeleton";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { PatientRegisterSheet } from "@/features/patients/components/PatientRegisterSheet";
+import { PatientSearchCombobox } from "@/features/patients/components/PatientSearchCombobox";
+import type { Patient } from "@/features/patients/api";
+import { fetchCatalogServices, type CatalogService } from "@/features/catalog/api";
+import { fetchTenantOutlets, getBillingOutletId, setBillingOutletId, type TenantOutlet } from "@/features/outlets/api";
 import { FIELD_LIMITS, FORM_HINTS } from "@/lib/validation/fieldLimits";
-import { searchPatients, type Patient } from "@/features/patients/api";
+import { computeBillingTotals, requiresFbrPosting } from "../lib/billingCalculations";
+import { createBilling, getBilling } from "../api";
+import { InvoiceDetailModal } from "./InvoiceDetailModal";
+import { InvoiceLookupBar } from "./InvoiceLookupBar";
+import { RecentInvoicesPanel } from "./RecentInvoicesPanel";
 
 type BillingPrefill = { patient: Patient; nonce: number };
 
@@ -8,14 +33,8 @@ type BillingEntryFormProps = {
   prefill?: BillingPrefill | null;
   onPrefillConsumed?: () => void;
   onBillPatient?: (patient: Patient) => void;
+  printRequestNonce?: number;
 };
-import { computeBillingTotals, requiresFbrPosting } from "../lib/billingCalculations";
-import { fetchCatalogServices, type CatalogService } from "@/features/catalog/api";
-import { fetchTenantOutlets, getBillingOutletId, setBillingOutletId, type TenantOutlet } from "@/features/outlets/api";
-import { createBilling, getBilling } from "../api";
-import { InvoiceDetailModal } from "./InvoiceDetailModal";
-import { InvoiceLookupBar } from "./InvoiceLookupBar";
-import { RecentInvoicesPanel } from "./RecentInvoicesPanel";
 
 type LineDraft = { description: string; quantity: number; rate: string; hsCode: string; lineType: number };
 
@@ -30,11 +49,18 @@ function emptyLine(): LineDraft {
   return { description: "", quantity: 1, rate: "", hsCode: "998314", lineType: 1 };
 }
 
-export function BillingEntryForm({ prefill = null, onPrefillConsumed, onBillPatient }: BillingEntryFormProps = {}) {
-  const [query, setQuery] = useState("");
-  const [patients, setPatients] = useState<Patient[]>([]);
+export function BillingEntryForm({
+  prefill = null,
+  onPrefillConsumed,
+  onBillPatient,
+  printRequestNonce = 0,
+}: BillingEntryFormProps = {}) {
+  const patientInputRef = useRef<HTMLInputElement>(null);
+  const registerTriggerRef = useRef<HTMLButtonElement>(null);
+
   const [selected, setSelected] = useState<Patient | null>(null);
   const [catalog, setCatalog] = useState<CatalogService[]>([]);
+  const [catalogLoading, setCatalogLoading] = useState(true);
   const [lines, setLines] = useState<LineDraft[]>([emptyLine()]);
   const [outlets, setOutlets] = useState<TenantOutlet[]>([]);
   const [outletId, setOutletId] = useState(() => getBillingOutletId());
@@ -46,6 +72,8 @@ export function BillingEntryForm({ prefill = null, onPrefillConsumed, onBillPati
   const [showReceipt, setShowReceipt] = useState(false);
   const [browseInvoiceId, setBrowseInvoiceId] = useState<string | null>(null);
   const [recentRefresh, setRecentRefresh] = useState(0);
+  const [registerOpen, setRegisterOpen] = useState(false);
+  const [registerPrefillName, setRegisterPrefillName] = useState("");
   const [result, setResult] = useState<{ invoiceNumber: string; fiscalStatus: number; fbrIrn?: string | null } | null>(
     null,
   );
@@ -53,7 +81,8 @@ export function BillingEntryForm({ prefill = null, onPrefillConsumed, onBillPati
   useEffect(() => {
     void fetchCatalogServices()
       .then(setCatalog)
-      .catch(() => setCatalog([]));
+      .catch(() => setCatalog([]))
+      .finally(() => setCatalogLoading(false));
     void fetchTenantOutlets()
       .then((list) => {
         setOutlets(list);
@@ -67,25 +96,19 @@ export function BillingEntryForm({ prefill = null, onPrefillConsumed, onBillPati
   }, []);
 
   useEffect(() => {
-    if (!prefill) return;
-    setSelected(prefill.patient);
-    setQuery(`${prefill.patient.mrNumber} — ${prefill.patient.name}`);
-    setPatients([]);
-    setError("");
-    onPrefillConsumed?.();
-    document.getElementById("billing-entry")?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }, [prefill?.nonce, onPrefillConsumed, prefill]);
+    if (!printRequestNonce || !createdId) return;
+    setShowReceipt(true);
+  }, [printRequestNonce, createdId]);
 
   useEffect(() => {
-    if (query.trim().length < 2) {
-      setPatients([]);
-      return;
-    }
-    const handle = window.setTimeout(() => {
-      void searchPatients(query).then(setPatients).catch(() => setPatients([]));
-    }, 300);
-    return () => window.clearTimeout(handle);
-  }, [query]);
+    if (!prefill) return;
+    setSelected(prefill.patient);
+    setError("");
+    setResult(null);
+    onPrefillConsumed?.();
+    document.getElementById("billing-entry")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    window.requestAnimationFrame(() => patientInputRef.current?.focus());
+  }, [prefill?.nonce, onPrefillConsumed, prefill]);
 
   const numericLines = useMemo(
     () =>
@@ -107,8 +130,7 @@ export function BillingEntryForm({ prefill = null, onPrefillConsumed, onBillPati
   );
 
   const fbrRequired = requiresFbrPosting(totals.grandTotal);
-  const praApplicable =
-    totals.tax > 0 && selected?.province.toLowerCase() === "punjab";
+  const praApplicable = totals.tax > 0 && selected?.province.toLowerCase() === "punjab";
 
   useEffect(() => {
     if (!fbrRequired) setSubmitToFbr(false);
@@ -131,6 +153,13 @@ export function BillingEntryForm({ prefill = null, onPrefillConsumed, onBillPati
     }, 2500);
     return () => window.clearInterval(timer);
   }, [createdId, result, submitToFbr]);
+
+  function resetForNextInvoice() {
+    setSelected(null);
+    setLines([emptyLine()]);
+    setError("");
+    window.requestAnimationFrame(() => patientInputRef.current?.focus());
+  }
 
   function updateLine(index: number, patch: Partial<LineDraft>) {
     setLines((prev) => prev.map((row, i) => (i === index ? { ...row, ...patch } : row)));
@@ -156,8 +185,7 @@ export function BillingEntryForm({ prefill = null, onPrefillConsumed, onBillPati
     setLines((prev) => (prev.length <= 1 ? prev : prev.filter((_, i) => i !== index)));
   }
 
-  async function onSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function submitInvoice(openPrint: boolean) {
     setError("");
     if (!selected) {
       setError("Select a patient");
@@ -181,206 +209,260 @@ export function BillingEntryForm({ prefill = null, onPrefillConsumed, onBillPati
         submitToProvincial: praApplicable && submitToProvincial,
       });
       setCreatedId(billing.id);
-      setShowReceipt(false);
       setResult({
         invoiceNumber: billing.invoiceNumber,
         fiscalStatus: billing.fiscalStatus,
         fbrIrn: billing.fbrIrn,
       });
       setRecentRefresh((n) => n + 1);
+      toast.success("Invoice created", { description: billing.invoiceNumber });
+      resetForNextInvoice();
+      if (openPrint) {
+        setShowReceipt(true);
+      }
     } catch {
       setError("Could not create billing");
+      toast.error("Could not create billing");
     } finally {
       setBusy(false);
     }
   }
 
+  if (catalogLoading && catalog.length === 0) {
+    return <BillingFormSkeleton />;
+  }
+
   return (
-    <>
-      <InvoiceLookupBar onFound={(id) => setBrowseInvoiceId(id)} />
+    <div className="mx-auto grid max-w-2xl gap-6">
+      <PageHeader
+        title="New invoice"
+        description="Find or register a patient, add services, and queue FBR/PRA where required."
+        secondaryActions={
+          <Button
+            ref={registerTriggerRef}
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setRegisterPrefillName("");
+              setRegisterOpen(true);
+            }}
+          >
+            Register patient
+          </Button>
+        }
+      />
+
+      <PatientRegisterSheet
+        open={registerOpen}
+        onOpenChange={setRegisterOpen}
+        initialName={registerPrefillName}
+        returnFocusRef={registerTriggerRef}
+        onRegistered={(p) => setSelected(p)}
+      />
+
+      <form
+        id="billing-entry"
+        className="grid gap-6"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submitInvoice(false);
+        }}
+      >
+        <Card>
+          <CardContent className="grid gap-6 pt-6">
+            {outlets.length > 0 ? (
+              <div className="grid gap-2">
+                <Label htmlFor="billing-outlet">Outlet / branch</Label>
+                <Select
+                  value={outletId}
+                  onValueChange={(v) => {
+                    if (!v) return;
+                    setOutletId(v);
+                    setBillingOutletId(v);
+                  }}
+                >
+                  <SelectTrigger id="billing-outlet">
+                    <SelectValue placeholder="Select outlet" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {outlets.map((o) => (
+                      <SelectItem key={o.id} value={o.id}>
+                        {o.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">Selection is remembered for your next invoice.</p>
+              </div>
+            ) : null}
+
+            <PatientSearchCombobox
+              selected={selected}
+              onSelect={setSelected}
+              inputRef={patientInputRef}
+              enableInlineRegister
+              onRequestRegisterDialog={(name) => {
+                setRegisterPrefillName(name);
+                setRegisterOpen(true);
+              }}
+            />
+
+            <div className="grid gap-3">
+              <h3 className="text-base font-semibold">Service lines</h3>
+              <div className="grid gap-4">
+                {lines.map((line, index) => (
+                  <div key={index} className="grid gap-3 rounded-lg border p-3">
+                    {catalog.length > 0 ? (
+                      <Select onValueChange={(v) => typeof v === "string" && applyCatalogToLine(index, v)}>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Pick from catalog…" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {catalog.map((s) => (
+                            <SelectItem key={s.id} value={s.id}>
+                              {s.name} — Rs {s.defaultRate.toFixed(2)} (HS {s.hsCode})
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    ) : null}
+                    <div className="grid gap-2 sm:grid-cols-[1fr_72px_120px_auto] sm:items-end">
+                      <div className="grid gap-1.5">
+                        <Label className="sm:sr-only">Description</Label>
+                        <Input
+                          placeholder="Description"
+                          value={line.description}
+                          onChange={(e) => updateLine(index, { description: e.target.value })}
+                          required
+                        />
+                      </div>
+                      <div className="grid gap-1.5">
+                        <Label className="text-xs">Qty</Label>
+                        <Input
+                          type="number"
+                          min={1}
+                          value={line.quantity}
+                          onChange={(e) => updateLine(index, { quantity: Number(e.target.value) || 1 })}
+                        />
+                      </div>
+                      <div className="grid gap-1.5">
+                        <Label className="text-xs">Rate (Rs)</Label>
+                        <Input
+                          type="number"
+                          min={0}
+                          step="0.01"
+                          value={line.rate}
+                          onChange={(e) => updateLine(index, { rate: e.target.value })}
+                        />
+                      </div>
+                      <Button type="button" variant="outline" size="sm" onClick={() => removeLine(index)} disabled={lines.length <= 1}>
+                        Remove
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+                <Button type="button" variant="secondary" size="sm" className="w-fit" onClick={addLine}>
+                  Add line
+                </Button>
+              </div>
+            </div>
+
+            <div className="rounded-lg bg-muted/50 p-4 text-sm">
+              <div className="flex justify-between gap-4">
+                <span>Subtotal</span>
+                <span>Rs {totals.subtotal.toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between gap-4">
+                <span>Tax</span>
+                <span>Rs {totals.tax.toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between gap-4 font-semibold">
+                <span>Grand total</span>
+                <span>Rs {totals.grandTotal.toFixed(2)}</span>
+              </div>
+              <p className="mt-2 text-xs text-muted-foreground">
+                {fbrRequired
+                  ? `FBR posting applies (≥ Rs ${FIELD_LIMITS.minFeeForFbr}). ${FORM_HINTS.fee}`
+                  : `Below FBR threshold (Rs ${FIELD_LIMITS.minFeeForFbr}).`}
+              </p>
+            </div>
+
+            {fbrRequired ? (
+              <label className="flex cursor-pointer items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="size-4 rounded border-input"
+                  checked={submitToFbr}
+                  onChange={(e) => setSubmitToFbr(e.target.checked)}
+                />
+                Queue FBR submission (requires MedTax.Workers running)
+              </label>
+            ) : null}
+
+            {praApplicable ? (
+              <label className="flex cursor-pointer items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="size-4 rounded border-input"
+                  checked={submitToProvincial}
+                  onChange={(e) => setSubmitToProvincial(e.target.checked)}
+                />
+                Queue Punjab PRA eIMS submission
+              </label>
+            ) : null}
+
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit" disabled={busy}>
+                {busy ? "Saving…" : "Create invoice"}
+              </Button>
+              <Button type="button" variant="default" disabled={busy} onClick={() => void submitInvoice(true)}>
+                {busy ? "Saving…" : "Create & print"}
+              </Button>
+            </div>
+
+            {error ? <p className="text-sm text-destructive">{error}</p> : null}
+          </CardContent>
+        </Card>
+      </form>
+
+      {result && createdId ? (
+        <Alert className="border-success/30 bg-success/10">
+          <AlertTitle>Invoice created</AlertTitle>
+          <AlertDescription className="space-y-2">
+            <p>
+              <strong>{result.invoiceNumber}</strong> — FBR: {FISCAL_LABEL[result.fiscalStatus] ?? result.fiscalStatus}
+            </p>
+            {result.fbrIrn ? <p className="text-sm">IRN: {result.fbrIrn}</p> : null}
+            {submitToFbr && result.fiscalStatus === 1 ? (
+              <p className="text-xs text-muted-foreground">
+                Waiting for worker… start Workers project if status stays pending.
+              </p>
+            ) : null}
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" size="sm" variant="outline" onClick={() => setShowReceipt(true)}>
+                View receipt
+              </Button>
+            </div>
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
       <RecentInvoicesPanel
         outletId={outletId}
         refreshToken={recentRefresh}
         onOpenInvoice={(id) => setBrowseInvoiceId(id)}
         onBillPatient={onBillPatient}
       />
-      <form id="billing-entry" onSubmit={onSubmit} style={{ display: "grid", gap: 16, maxWidth: 640 }}>
-      <h2>Billing entry</h2>
 
-      {outlets.length > 0 && (
-        <label style={{ display: "grid", gap: 4, fontSize: 14 }}>
-          Outlet / branch
-          <select
-            value={outletId}
-            onChange={(e) => {
-              setOutletId(e.target.value);
-              setBillingOutletId(e.target.value);
-            }}
-          >
-            {outlets.map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
+      <CollapsibleSection title="Look up invoice by number" defaultOpen={false}>
+        <InvoiceLookupBar onFound={(id) => setBrowseInvoiceId(id)} />
+      </CollapsibleSection>
 
-      <section style={{ display: "grid", gap: 8 }}>
-        <label>
-          Find patient
-          <input
-            placeholder="Name or MR number (min 2 chars)"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            style={{ display: "block", width: "100%", marginTop: 4 }}
-          />
-        </label>
-        {patients.length > 0 && (
-          <ul style={{ margin: 0, padding: 0, listStyle: "none", border: "1px solid #ddd", borderRadius: 4 }}>
-            {patients.map((p) => (
-              <li key={p.id}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelected(p);
-                    setQuery(`${p.mrNumber} — ${p.name}`);
-                    setPatients([]);
-                  }}
-                  style={{
-                    width: "100%",
-                    textAlign: "left",
-                    padding: 8,
-                    border: "none",
-                    background: selected?.id === p.id ? "#eef6ff" : "white",
-                    cursor: "pointer",
-                  }}
-                >
-                  {p.mrNumber} — {p.name} ({p.province})
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        {selected && (
-          <p style={{ margin: 0, fontSize: 14, color: "#444" }}>
-            Billing for <strong>{selected.name}</strong> — provincial tax uses <strong>{selected.province}</strong>
-          </p>
-        )}
-      </section>
-
-      <section style={{ display: "grid", gap: 8 }}>
-        <h3 style={{ margin: 0 }}>Service lines</h3>
-        {lines.map((line, index) => (
-          <div key={index} style={{ display: "grid", gap: 6 }}>
-            {catalog.length > 0 && (
-              <select
-                value=""
-                onChange={(e) => applyCatalogToLine(index, e.target.value)}
-                style={{ maxWidth: 320, fontSize: 13 }}
-              >
-                <option value="">Pick from catalog…</option>
-                {catalog.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name} — Rs {s.defaultRate.toFixed(2)} (HS {s.hsCode})
-                  </option>
-                ))}
-              </select>
-            )}
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 72px 120px auto", gap: 8, alignItems: "end" }}>
-            <input
-              placeholder="Description"
-              value={line.description}
-              onChange={(e) => updateLine(index, { description: e.target.value })}
-              required
-            />
-            <input
-              type="number"
-              min={1}
-              value={line.quantity}
-              onChange={(e) => updateLine(index, { quantity: Number(e.target.value) || 1 })}
-            />
-            <input
-              type="number"
-              min={0}
-              step="0.01"
-              placeholder="Rate (Rs)"
-              value={line.rate}
-              onChange={(e) => updateLine(index, { rate: e.target.value })}
-            />
-            <button type="button" onClick={() => removeLine(index)} disabled={lines.length <= 1}>
-              Remove
-            </button>
-            </div>
-          </div>
-        ))}
-        <button type="button" onClick={addLine}>
-          Add line
-        </button>
-      </section>
-
-      <section style={{ padding: 12, background: "#f7f7f7", borderRadius: 4, fontSize: 14 }}>
-        <div style={{ display: "flex", justifyContent: "space-between" }}>
-          <span>Subtotal</span>
-          <span>Rs {totals.subtotal.toFixed(2)}</span>
-        </div>
-        <div style={{ display: "flex", justifyContent: "space-between" }}>
-          <span>Tax</span>
-          <span>Rs {totals.tax.toFixed(2)}</span>
-        </div>
-        <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 600 }}>
-          <span>Grand total</span>
-          <span>Rs {totals.grandTotal.toFixed(2)}</span>
-        </div>
-        <p style={{ margin: "8px 0 0", fontSize: 12, color: "#666" }}>
-          {fbrRequired
-            ? `FBR posting applies (≥ Rs ${FIELD_LIMITS.minFeeForFbr}). ${FORM_HINTS.fee}`
-            : `Below FBR threshold (Rs ${FIELD_LIMITS.minFeeForFbr}).`}
-        </p>
-      </section>
-
-      {fbrRequired && (
-        <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          <input type="checkbox" checked={submitToFbr} onChange={(e) => setSubmitToFbr(e.target.checked)} />
-          Queue FBR submission (requires MedTax.Workers running)
-        </label>
-      )}
-
-      {praApplicable && (
-        <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          <input type="checkbox" checked={submitToProvincial} onChange={(e) => setSubmitToProvincial(e.target.checked)} />
-          Queue Punjab PRA eIMS submission (mock until `Pra:BaseUrl` is configured)
-        </label>
-      )}
-
-      <button type="submit" disabled={busy}>
-        {busy ? "Saving…" : "Create invoice"}
-      </button>
-
-      {error && <p style={{ color: "crimson" }}>{error}</p>}
-
-      {result && (
-        <div style={{ padding: 12, border: "1px solid #9c9", borderRadius: 4, background: "#f8fff8" }}>
-          <p style={{ margin: 0 }}>
-            Invoice <strong>{result.invoiceNumber}</strong> — FBR: {FISCAL_LABEL[result.fiscalStatus] ?? result.fiscalStatus}
-          </p>
-          {result.fbrIrn && <p style={{ margin: "4px 0 0" }}>IRN: {result.fbrIrn}</p>}
-          {submitToFbr && result.fiscalStatus === 1 && (
-            <p style={{ margin: "4px 0 0", fontSize: 12 }}>Waiting for worker… start Workers project if status stays pending.</p>
-          )}
-          {createdId && (
-            <button type="button" style={{ marginTop: 8 }} onClick={() => setShowReceipt(true)}>
-              View / print receipt
-            </button>
-          )}
-        </div>
-      )}
-
-      {showReceipt && createdId && (
+      {showReceipt && createdId ? (
         <InvoiceDetailModal billingId={createdId} onClose={() => setShowReceipt(false)} />
-      )}
-    </form>
-      {browseInvoiceId && (
+      ) : null}
+      {browseInvoiceId ? (
         <InvoiceDetailModal
           billingId={browseInvoiceId}
           onClose={() => {
@@ -388,7 +470,7 @@ export function BillingEntryForm({ prefill = null, onPrefillConsumed, onBillPati
             setRecentRefresh((n) => n + 1);
           }}
         />
-      )}
-    </>
+      ) : null}
+    </div>
   );
 }

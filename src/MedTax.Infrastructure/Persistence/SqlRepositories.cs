@@ -298,6 +298,34 @@ public sealed class SqlFiscalSubmissionRepository(ISqlConnectionFactory db) : IF
         var rows = await conn.QueryAsync<FiscalSubmissionRow>(sql, new { tenantId, from, to });
         return rows.ToList();
     }
+
+    public async Task<IReadOnlyDictionary<Guid, string>> GetLatestFailedErrorMessagesAsync(
+        Guid tenantId,
+        IReadOnlyCollection<Guid> billingIds,
+        CancellationToken ct)
+    {
+        if (billingIds.Count == 0)
+            return new Dictionary<Guid, string>();
+
+        await using var conn = await db.OpenAsync(tenantId, ct);
+        const string sql = """
+            SELECT BillingId, ErrorMessage
+            FROM (
+                SELECT f.BillingId, f.ErrorMessage,
+                       ROW_NUMBER() OVER (PARTITION BY f.BillingId ORDER BY f.SubmittedAtUtc DESC) AS rn
+                FROM fiscal.FiscalSubmissions f
+                WHERE f.TenantId = @tenantId
+                  AND f.Success = 0
+                  AND f.BillingId IN @billingIds
+                  AND f.ErrorMessage IS NOT NULL
+            ) x
+            WHERE x.rn = 1
+            """;
+        var rows = await conn.QueryAsync<(Guid BillingId, string ErrorMessage)>(
+            sql,
+            new { tenantId, billingIds = billingIds.Distinct().ToArray() });
+        return rows.ToDictionary(r => r.BillingId, r => r.ErrorMessage);
+    }
 }
 
 public sealed class SqlOutboxRepository(ISqlConnectionFactory db) : IOutboxRepository

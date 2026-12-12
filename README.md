@@ -7,11 +7,13 @@ Multi-tenant hospital/clinic billing with Pakistan FBR (SRO 428) and provincial 
 ## Run API
 
 ```powershell
-cd d:\Etc\medtax
-dotnet run --project src/MedTax.API --launch-profile Docker
-# or in-memory (no SQL): Development profile, port 5080
-dotnet run --project src/MedTax.API --urls http://localhost:5080
+docker compose up -d
+.\scripts\apply-migrations.ps1 -UseDockerExec
+dotnet run --project src/MedTax.API
+# default profile: Development → SQL on localhost:14335 (see appsettings.Development.json)
 ```
+
+For in-memory only (no Docker SQL): `$env:ConnectionStrings__Default=""` then `dotnet run`. Staging/Production use env vars — [docs/configuration/connection-strings.md](docs/configuration/connection-strings.md).
 
 The web app uses **JWT** after `POST /api/v1/auth/login`. For scripted API calls without login, Development may still accept **`X-Tenant-Id`** / **`X-Outlet-Id`** (see `TenantMiddleware`).
 
@@ -62,11 +64,13 @@ Vite dev server (default `http://localhost:5173`) talks to the API at `http://lo
 
 ```bash
 docker compose up -d
-.\scripts\apply-migrations.ps1 -UseDockerExec
+dotnet run --project src/MedTax.API   # applies pending SQL migrations on startup when ConnectionStrings:Default is set
 ```
 
-- SQL Server image: `MedTax-sql` on **host port 14334** (SA password `YourStrong!Passw0rd`)
-- Migrations: `database/migrations/001`–`012` (see `scripts/apply-migrations.ps1` or `apply-migrations.sh`); **012** renames demo tenant slug to `demo-medical`
+Optional: `.\scripts\apply-migrations.ps1 -UseDockerExec` (CI and local without starting the API).
+
+- SQL Server image: `MedTax-sql` on **host port 14335** (SA password `YourStrong!Passw0rd`)
+- Migrations: `database/migrations/001`–`014` (see `scripts/apply-migrations.ps1` or `apply-migrations.sh`); **012** renames demo tenant slug to `demo-medical`; **014** optional dashboard sample data (skip on production with `-IncludeOptionalSeeds:$false`)
 
 ## Observability (optional Seq)
 
@@ -85,9 +89,9 @@ dotnet run --project src/MedTax.API --launch-profile Docker
 dotnet run --project src/MedTax.Workers --environment Docker
 ```
 
-Uses `appsettings.Docker.json` (`ConnectionStrings:Default`). Empty connection string ⇒ in-memory stores (default `Development` profile for tests).
+`Development` and `Docker` profiles use local Docker SQL (`127.0.0.1,14335`). Empty `ConnectionStrings:Default` ⇒ in-memory stores (used by tests when env is not Development).
 
-**SQL integration tests** (RLS + API persistence) auto-connect to `127.0.0.1,14334` or override with env `MedTax_TEST_SQL`.
+**SQL integration tests** (RLS + API persistence) auto-connect to `127.0.0.1,14335` or override with env `MedTax_TEST_SQL`.
 
 ## Billing → FBR (end-to-end)
 
@@ -127,7 +131,7 @@ npm run lint
 npm run build
 ```
 
-SQL-backed tests (`Category=SqlServer`): start Docker SQL, apply migrations, set `MedTax_TEST_SQL` or use the default `127.0.0.1,14334` connection from `SqlServerFixture`.
+SQL-backed tests (`Category=SqlServer`): start Docker SQL, apply migrations, set `MedTax_TEST_SQL` or use the default `127.0.0.1,14335` connection from `SqlServerFixture`.
 
 ## CI (GitHub Actions)
 

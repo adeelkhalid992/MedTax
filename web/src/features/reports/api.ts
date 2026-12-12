@@ -1,4 +1,4 @@
-import { apiFetch, API_BASE, getAuthToken } from "@/lib/api";
+import { apiFetch, apiFetchRaw } from "@/lib/api";
 
 export type BillingLedgerRow = {
   id: string;
@@ -19,6 +19,8 @@ export type BillingLedgerRow = {
   creditNotePraApplicable: boolean;
   creditNotePraFailed?: boolean | null;
   latestCreditNoteFiscalStatus?: number | null;
+  latestFiscalErrorMessage?: string | null;
+  latestProvincialErrorMessage?: string | null;
 };
 
 export type ReportRange = {
@@ -45,11 +47,7 @@ function reportQuery(range: ReportRange = {}) {
 }
 
 async function downloadReportCsv(path: string, range: ReportRange = {}, fallbackName = "report.csv") {
-  const headers = new Headers();
-  const token = getAuthToken();
-  if (token) headers.set("Authorization", `Bearer ${token}`);
-  const res = await fetch(`${API_BASE}${path}${reportQuery(range)}`, { headers });
-  if (!res.ok) throw new Error(await res.text());
+  const res = await apiFetchRaw(`${path}${reportQuery(range)}`);
   const blob = await res.blob();
   const disposition = res.headers.get("Content-Disposition");
   const fileName = disposition?.match(/filename="?([^"]+)"?/)?.[1] ?? fallbackName;

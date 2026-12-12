@@ -12,7 +12,7 @@
 ## Tenant isolation
 - [x] RLS script `database/migrations/002_row_level_security.sql`
 - [x] In-memory repositories scoped by `TenantId`
-- [x] `SqlRlsIsolationTests` against Docker SQL (`14334` / `MedTax_TEST_SQL`)
+- [x] `SqlRlsIsolationTests` against Docker SQL (`14335` / `MedTax_TEST_SQL`)
 
 ## API security
 - [x] FluentValidation on patient/billing commands

@@ -1,4 +1,25 @@
 import { useEffect, useMemo, useState } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { fbrStatusVariant } from "@/lib/fiscalStatus";
 import { FIELD_LIMITS } from "@/lib/validation/fieldLimits";
 import {
   createCreditNote,
@@ -67,93 +88,60 @@ export function InvoiceDetailModal({ billingId, onClose }: Props) {
   }, [detail, lineCreditQty]);
 
   return (
-    <div
-      role="dialog"
-      aria-modal
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0,0,0,0.45)",
-        display: "grid",
-        placeItems: "center",
-        padding: 16,
-        zIndex: 1000,
-      }}
-      onClick={onClose}
-    >
-      <div
-        className="invoice-print"
-        style={{
-          background: "#fff",
-          borderRadius: 12,
-          maxWidth: 560,
-          width: "100%",
-          maxHeight: "90vh",
-          overflow: "auto",
-          padding: 24,
-          boxShadow: "0 8px 32px rgba(0,0,0,0.15)",
-        }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        {error && <p style={{ color: "crimson" }}>{error}</p>}
-        {!detail && !error && <p>Loading invoice…</p>}
-        {detail && (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto sm:max-w-2xl">
+        <div className="invoice-print space-y-4">
+        {error ? (
+          <Alert variant="destructive">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        ) : null}
+        {!detail && !error ? <p className="text-sm text-muted-foreground">Loading invoice…</p> : null}
+        {detail ? (
           <>
-            <header style={{ marginBottom: 16 }}>
-              <h2 style={{ margin: 0 }}>Invoice {detail.invoiceNumber}</h2>
-              <p style={{ margin: "6px 0 0", color: "#666", fontSize: 14 }}>
+            <DialogHeader>
+              <DialogTitle>Invoice {detail.invoiceNumber}</DialogTitle>
+              <DialogDescription>
                 {detail.invoiceDate} · {detail.patientName} ({detail.mrNumber})
-              </p>
-              <p style={{ margin: "4px 0 0", fontSize: 14 }}>
+              </DialogDescription>
+            </DialogHeader>
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <Badge variant={fbrStatusVariant(detail.fiscalStatus)}>
                 FBR: {FISCAL_LABEL[detail.fiscalStatus] ?? detail.fiscalStatus}
-                {detail.fbrIrn ? ` · IRN ${detail.fbrIrn}` : ""}
-                {detail.invoicePraFailed === true ? " · PRA failed" : ""}
-                {detail.invoicePraFailed === false ? " · PRA posted" : ""}
+              </Badge>
+              {detail.fbrIrn ? <span className="font-mono text-xs">IRN {detail.fbrIrn}</span> : null}
+              {detail.invoicePraFailed === true ? <Badge variant="destructive">PRA Failed</Badge> : null}
+              {detail.invoicePraFailed === false ? <Badge variant="success">PRA Posted</Badge> : null}
+            </div>
+            {detail.hasCreditNote && detail.creditNoteNumber ? (
+              <p className="text-sm text-success">
+                Credit note{detail.creditNoteCount > 1 ? `s (${detail.creditNoteCount})` : ""} {detail.creditNoteNumber}
               </p>
-              {detail.hasCreditNote && detail.creditNoteNumber && (
-                <div style={{ margin: "6px 0 0", fontSize: 14, color: "#2a7" }}>
-                  <div>
-                    Credit note{detail.creditNoteCount > 1 ? `s (${detail.creditNoteCount})` : ""}{" "}
-                    {detail.creditNoteNumber}
-                    {detail.totalCreditedGrandTotal > 0
-                      ? ` · ${money(detail.totalCreditedGrandTotal)} credited total`
-                      : detail.creditNoteGrandTotal != null
-                        ? ` · ${money(detail.creditNoteGrandTotal)} credited`
-                        : ""}
-                  </div>
-                  {detail.creditNoteFiscalStatus != null && (
-                    <div style={{ color: "#444", marginTop: 2 }}>
-                      FBR: {FISCAL_LABEL[detail.creditNoteFiscalStatus] ?? detail.creditNoteFiscalStatus}
-                      {detail.creditNotePraFailed === true ? " · PRA credit failed" : ""}
-                      {detail.creditNotePraFailed === false ? " · PRA credit posted" : ""}
-                    </div>
-                  )}
-                </div>
-              )}
-            </header>
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
-              <thead>
-                <tr style={{ borderBottom: "1px solid #ddd" }}>
-                  <th align="left">Service</th>
-                  <th align="right">Qty</th>
-                  <th align="right">Rate</th>
-                  <th align="right">Tax</th>
-                  <th align="right">Line total</th>
-                  {detail.canIssueMoreCredit && <th align="right">Credit qty</th>}
-                </tr>
-              </thead>
-              <tbody>
+            ) : null}
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Service</TableHead>
+                  <TableHead className="text-right">Qty</TableHead>
+                  <TableHead className="text-right">Rate</TableHead>
+                  <TableHead className="text-right">Tax</TableHead>
+                  <TableHead className="text-right">Line total</TableHead>
+                  {detail.canIssueMoreCredit ? <TableHead className="text-right">Credit qty</TableHead> : null}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {detail.lines.map((line) => (
-                  <tr key={line.id} style={{ borderBottom: "1px solid #eee" }}>
-                    <td style={{ padding: "8px 0" }}>{line.description}</td>
-                    <td align="right">{line.quantity}</td>
-                    <td align="right">{money(line.rate)}</td>
-                    <td align="right">{money(line.taxAmount)}</td>
-                    <td align="right">{money(line.amount + line.taxAmount)}</td>
-                    {detail.canIssueMoreCredit && (
-                      <td align="right">
-                        <input
+                  <TableRow key={line.id}>
+                    <TableCell>{line.description}</TableCell>
+                    <TableCell className="text-right">{line.quantity}</TableCell>
+                    <TableCell className="text-right">{money(line.rate)}</TableCell>
+                    <TableCell className="text-right">{money(line.taxAmount)}</TableCell>
+                    <TableCell className="text-right">{money(line.amount + line.taxAmount)}</TableCell>
+                    {detail.canIssueMoreCredit ? (
+                      <TableCell className="text-right">
+                        <Input
                           type="number"
+                          className="ml-auto w-16"
                           min={0}
                           max={line.creditRemainingQuantity}
                           value={lineCreditQty[line.id] ?? 0}
@@ -164,27 +152,28 @@ export function InvoiceDetailModal({ billingId, onClose }: Props) {
                               : 0;
                             setLineCreditQty((prev) => ({ ...prev, [line.id]: qty }));
                           }}
-                          style={{ width: 56 }}
                           aria-label={`Credit quantity for ${line.description}`}
                         />
-                      </td>
-                    )}
-                  </tr>
+                      </TableCell>
+                    ) : null}
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
-            <footer style={{ marginTop: 16, textAlign: "right", fontSize: 14 }}>
+              </TableBody>
+            </Table>
+            <footer className="mt-4 text-right text-sm">
               <div>Subtotal: {money(detail.subtotal)}</div>
               <div>Tax: {money(detail.taxAmount)}</div>
               <strong style={{ fontSize: 18, display: "block", marginTop: 8 }}>
                 Grand total: {money(detail.grandTotal)}
               </strong>
             </footer>
-            {(detail.fiscalStatus === 3 || detail.invoicePraFailed === true) && (
-              <span style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
-                {detail.fiscalStatus === 3 && (
-                  <button
+            {(detail.fiscalStatus === 3 || detail.invoicePraFailed === true) ? (
+              <div className="mt-3 flex flex-wrap gap-2">
+                {detail.fiscalStatus === 3 ? (
+                  <Button
                     type="button"
+                    size="sm"
+                    variant="outline"
                     disabled={retryInvoiceFbrBusy}
                     onClick={() => {
                       setRetryInvoiceFbrBusy(true);
@@ -197,11 +186,13 @@ export function InvoiceDetailModal({ billingId, onClose }: Props) {
                     }}
                   >
                     {retryInvoiceFbrBusy ? "Queueing…" : "Retry invoice FBR"}
-                  </button>
-                )}
-                {detail.invoicePraFailed === true && (
-                  <button
+                  </Button>
+                ) : null}
+                {detail.invoicePraFailed === true ? (
+                  <Button
                     type="button"
+                    size="sm"
+                    variant="outline"
                     disabled={retryInvoicePraBusy}
                     onClick={() => {
                       setRetryInvoicePraBusy(true);
@@ -214,13 +205,13 @@ export function InvoiceDetailModal({ billingId, onClose }: Props) {
                     }}
                   >
                     {retryInvoicePraBusy ? "Queueing…" : "Retry invoice PRA"}
-                  </button>
-                )}
-                <span style={{ fontSize: 12, color: "#666", alignSelf: "center" }}>
+                  </Button>
+                ) : null}
+                <span className="self-center text-xs text-muted-foreground">
                   Re-queues outbox messages; run workers to process.
                 </span>
-              </span>
-            )}
+              </div>
+            ) : null}
             {detail.hasCreditNote &&
               (detail.creditNoteFiscalStatus === 3 || detail.creditNotePraFailed === true) && (
               <span style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
@@ -307,7 +298,7 @@ export function InvoiceDetailModal({ billingId, onClose }: Props) {
                     .finally(() => setCreditBusy(false));
                 }}
               >
-                <h3 style={{ margin: 0, fontSize: 15 }}>Credit note</h3>
+                <h3 style={{ margin: 0, fontSize: 15 }}>Credit Note</h3>
                 <p style={{ margin: 0, fontSize: 13, color: "#666" }}>
                   Adjust <strong>Credit qty</strong> per line (partial or full). If FBR was posted with an IRN, workers
                   queue a PRAL credit note.
@@ -320,7 +311,7 @@ export function InvoiceDetailModal({ billingId, onClose }: Props) {
                 <textarea
                   value={creditReason}
                   onChange={(e) => setCreditReason(e.target.value.slice(0, FIELD_LIMITS.creditNoteReasonMax))}
-                  placeholder="Reason (required)"
+                  placeholder="Reason (Required)"
                   rows={2}
                   style={{ resize: "vertical" }}
                 />
@@ -329,17 +320,18 @@ export function InvoiceDetailModal({ billingId, onClose }: Props) {
                 </button>
               </form>
             )}
-            <div style={{ display: "flex", gap: 8, marginTop: 20, justifyContent: "flex-end" }}>
-              <button type="button" onClick={() => window.print()}>
+            <DialogFooter className="mt-4">
+              <Button type="button" variant="outline" onClick={() => window.print()}>
                 Print receipt
-              </button>
-              <button type="button" onClick={onClose}>
+              </Button>
+              <Button type="button" onClick={onClose}>
                 Close
-              </button>
-            </div>
+              </Button>
+            </DialogFooter>
           </>
-        )}
-      </div>
-    </div>
+        ) : null}
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }

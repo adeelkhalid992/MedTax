@@ -14,8 +14,8 @@ Workflow: [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)
 ```bash
 dotnet test MedTax.slnx --filter "Category!=SqlServer"
 docker compose up -d
-./scripts/apply-migrations.sh   # SERVER=127.0.0.1,14334
-export MedTax_TEST_SQL='Server=127.0.0.1,14334;Database=MedTax;User Id=sa;Password=YourStrong!Passw0rd;TrustServerCertificate=True;Encrypt=True'
+./scripts/apply-migrations.sh   # SERVER=127.0.0.1,14335
+export MedTax_TEST_SQL='Server=127.0.0.1,14335;Database=MedTax;User Id=sa;Password=YourStrong!Passw0rd;TrustServerCertificate=True;Encrypt=True'
 dotnet test tests/MedTax.IntegrationTests --filter "Category=SqlServer"
 ```
 

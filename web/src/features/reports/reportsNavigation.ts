@@ -9,4 +9,5 @@ export type ReportsNavigation = {
   praLogFailuresOnly?: boolean;
   fiscalLogFailuresOnly?: boolean;
   scrollTo?: "ledger" | "pra-log" | "fiscal-log";
+  reportsTab?: "ledger" | "compliance" | "services";
 };

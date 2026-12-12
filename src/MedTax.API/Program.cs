@@ -7,6 +7,7 @@ using MedTax.Application.Ops;
 using MedTax.Application.Abstractions.Security;
 using MedTax.Infrastructure;
 using MedTax.Infrastructure.Observability;
+using MedTax.Infrastructure.Persistence;
 using MedTax.SharedKernel.Abstractions;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -70,6 +71,17 @@ builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
         .AllowAnyHeader().AllowAnyMethod()));
 
 var app = builder.Build();
+
+var sqlConnection = app.Configuration.GetConnectionString("Default");
+if (!string.IsNullOrWhiteSpace(sqlConnection))
+{
+    var migrationOptions = app.Configuration.GetSection(DatabaseMigrationOptions.Section).Get<DatabaseMigrationOptions>()
+        ?? new DatabaseMigrationOptions();
+    var migrationLogger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("SqlDatabaseMigrator");
+    var migrationsDir = Path.Combine(AppContext.BaseDirectory, "database", "migrations");
+    await SqlDatabaseMigrator.ApplyPendingAsync(sqlConnection, migrationsDir, migrationOptions, migrationLogger);
+}
+
 ProductionConfigurationGuard.EnsureProductionReady(app.Environment, app.Configuration);
 app.UseSerilogRequestLogging();
 app.UseCors();

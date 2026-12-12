@@ -53,7 +53,7 @@ public sealed class CreateCreditNoteHandler(
             OriginalBillingId = original.Id,
             CreatedByUserId = userId,
             CreditNoteNumber = $"CN-{DateTime.UtcNow:yyMMddHHmmss}",
-            CreditNoteDate = DateOnly.FromDateTime(DateTime.UtcNow),
+            CreditNoteDate = Common.BusinessCalendar.TodayInPakistan(),
             Reason = reason,
             Subtotal = subtotal,
             TaxAmount = taxAmount,

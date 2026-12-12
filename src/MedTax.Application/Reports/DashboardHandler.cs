@@ -1,4 +1,5 @@
 using MedTax.Application.Abstractions.Persistence;
+using MedTax.Application.Common;
 using MedTax.Application.Settings;
 using MedTax.Domain.Entities;
 
@@ -44,7 +45,7 @@ public sealed class DashboardHandler(
         Guid? outletId,
         CancellationToken ct)
     {
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = BusinessCalendar.TodayInPakistan();
         var (periodFrom, periodTo) = DashboardPeriod.Resolve(today, from, to);
 
         if (outletId is Guid oid && await outlets.GetAsync(tenantId, oid, ct) is null)

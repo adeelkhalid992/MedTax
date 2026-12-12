@@ -104,7 +104,7 @@ npm run build
 ```
 
 ```powershell
-# RLS + SQL persistence (Docker on 127.0.0.1,14334)
+# RLS + SQL persistence (Docker on 127.0.0.1,14335)
 docker compose up -d
 .\scripts\apply-migrations.ps1 -UseDockerExec
 dotnet test MedTax.slnx --filter "Category=SqlServer"

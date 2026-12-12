@@ -77,7 +77,7 @@ public sealed class SettingsController(ITenantContext tenant, ITenantRepository 
 
     private static FbrSettingsDto ToDto(TenantRecord record)
     {
-        var asOf = DateOnly.FromDateTime(DateTime.UtcNow);
+        var asOf = MedTax.Application.Common.BusinessCalendar.TodayInPakistan();
         var activeReady = FbrTokenExpiry.ActiveTokenReady(record);
         var activeExpires = FbrTokenExpiry.ActiveExpiresAt(record);
         return new FbrSettingsDto(
