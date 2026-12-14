@@ -31,6 +31,8 @@ public sealed class CreateCreditNoteHandler(
 
         var original = await billings.GetByIdAsync(tenantId, command.OriginalBillingId, ct)
             ?? throw new InvalidOperationException("billing_not_found");
+        if (original.LifecycleStatus != InvoiceLifecycleStatus.Finalized)
+            throw new InvalidOperationException("billing_is_draft");
 
         var priorCredits = await creditNotes.ListByOriginalBillingIdAsync(tenantId, original.Id, ct);
         var creditedByLine = CreditNoteRemaining.SumCreditedQuantities(priorCredits);

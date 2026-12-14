@@ -34,3 +34,7 @@ export function computeBillingTotals(lines: BillingLineDraft[], patientProvince:
 export function requiresFbrPosting(grandTotal: number): boolean {
   return grandTotal >= FIELD_LIMITS.minFeeForFbr;
 }
+
+export function lineAmount(rate: number, quantity: number): number {
+  return roundMoney(rate * quantity);
+}

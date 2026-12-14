@@ -27,7 +27,11 @@ All shadcn controls and cards consume these via Tailwind theme mapping (`@theme 
 
 - **Authenticated:** `AppShell` + fixed sidebar (desktop), `Sheet` drawer (mobile `< lg`)
 - **Login:** centered `Card` on `bg-muted/40`
-- **Content width:** `max-w-7xl` main column; feature forms often `max-w-2xl` / `max-w-3xl`
+- **Content width:** `max-w-7xl` main column; **Dashboard** and **Billing** use `max-w-screen-2xl`; feature pages are full width inside that column (no extra `max-w-*` wrapper unless readability requires it)
+
+## UI label title case
+
+Short labels (buttons, fields, column headers, step titles) use Chicago-style title case via `toUiLabel()` (`web/src/lib/text/uiLabelCase.ts`). Applied automatically on `Button`, `Label`, and `TableHead` string children. See repo rule `.cursor/rules/ui-label-case.mdc`.
 
 ## Components (source)
 

@@ -39,10 +39,38 @@ public sealed class ReportsController(ITenantContext tenant) : ControllerBase
         [FromQuery] Guid? outletId,
         [FromQuery] Guid? patientId,
         [FromQuery] string? search,
-        CancellationToken ct)
+        [FromQuery] bool includeDrafts = false,
+        CancellationToken ct = default)
     {
-        var rows = await handler.HandleAsync(tenant.TenantId!.Value, from, to, outletId, patientId, search, ct);
+        var rows = await handler.HandleAsync(tenant.TenantId!.Value, from, to, outletId, patientId, search, includeDrafts, ct);
         return Ok(rows);
+    }
+
+    [HttpGet("billing-ledger/page")]
+    public async Task<IActionResult> BillingLedgerPage(
+        [FromServices] BillingLedgerHandler handler,
+        [FromQuery] DateOnly? from,
+        [FromQuery] DateOnly? to,
+        [FromQuery] Guid? outletId,
+        [FromQuery] Guid? patientId,
+        [FromQuery] string? search,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 10,
+        [FromQuery] bool includeDrafts = false,
+        CancellationToken ct = default)
+    {
+        var result = await handler.HandlePageAsync(
+            tenant.TenantId!.Value,
+            from,
+            to,
+            outletId,
+            patientId,
+            search,
+            includeDrafts,
+            page,
+            pageSize,
+            ct);
+        return Ok(result);
     }
 
     [HttpGet("service-revenue")]
@@ -81,7 +109,7 @@ public sealed class ReportsController(ITenantContext tenant) : ControllerBase
         [FromQuery] string? search,
         CancellationToken ct)
     {
-        var rows = await handler.HandleAsync(tenant.TenantId!.Value, from, to, outletId, patientId, search, ct);
+        var rows = await handler.HandleAsync(tenant.TenantId!.Value, from, to, outletId, patientId, search, includeDrafts: false, ct);
         var csv = BillingLedgerCsv.Format(rows);
         var fileName = $"billing-ledger-{MedTax.Application.Common.BusinessCalendar.TodayInPakistan():yyyy-MM-dd}.csv";
         return File(Encoding.UTF8.GetBytes(csv), "text/csv", fileName);

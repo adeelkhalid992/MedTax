@@ -61,9 +61,9 @@ public sealed class DashboardHandler(
 
         var monthWindowStart = new DateOnly(today.Year, today.Month, 1)
             .AddMonths(-(MonthlyRevenueBuilder.DefaultMonths - 1));
-        var todayBillings = await billings.ListLedgerAsync(tenantId, today, today, outletId, null, null, ct);
-        var periodBillings = await billings.ListLedgerAsync(tenantId, periodFrom, periodTo, outletId, null, null, ct);
-        var monthlyWindow = await billings.ListLedgerAsync(tenantId, monthWindowStart, today, outletId, null, null, ct);
+        var todayBillings = await billings.ListLedgerAsync(tenantId, today, today, outletId, null, null, includeDrafts: false, ct);
+        var periodBillings = await billings.ListLedgerAsync(tenantId, periodFrom, periodTo, outletId, null, null, includeDrafts: false, ct);
+        var monthlyWindow = await billings.ListLedgerAsync(tenantId, monthWindowStart, today, outletId, null, null, includeDrafts: false, ct);
         var monthlyRevenue = MonthlyRevenueBuilder.Build(
             monthlyWindow,
             MonthlyRevenueBuilder.DefaultMonths,

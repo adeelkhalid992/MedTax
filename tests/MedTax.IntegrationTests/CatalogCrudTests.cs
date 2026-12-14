@@ -4,11 +4,11 @@ using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace MedTax.IntegrationTests;
 
-public sealed class CatalogCrudTests : IClassFixture<WebApplicationFactory<Program>>
+public sealed class CatalogCrudTests : IClassFixture<MedTaxWebApplicationFactory>
 {
     private readonly HttpClient _client;
 
-    public CatalogCrudTests(WebApplicationFactory<Program> factory)
+    public CatalogCrudTests(MedTaxWebApplicationFactory factory)
     {
         _client = factory.CreateClient();
         IntegrationAuth.AuthenticateAdminAsync(_client).GetAwaiter().GetResult();

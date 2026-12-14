@@ -118,11 +118,14 @@ public sealed class InMemoryPatientRepository(ICnicProtector cnic) : IPatientRep
 public sealed class InMemoryBillingRepository(IPatientRepository patients) : IBillingRepository
 {
     private readonly ConcurrentDictionary<Guid, BillingInvoice> _billings = new();
+    private readonly ConcurrentDictionary<Guid, byte[]> _rowVersions = new();
+
+    private static byte[] NewRowVersion() => Guid.NewGuid().ToByteArray();
 
     public Task<BillingInvoice?> GetByIdAsync(Guid tenantId, Guid id, CancellationToken ct)
     {
         _billings.TryGetValue(id, out var b);
-        return Task.FromResult(b is not null && b.TenantId == tenantId ? b : null);
+        return Task.FromResult(b is not null && b.TenantId == tenantId ? CloneBilling(b) : null);
     }
 
     public Task<BillingInvoice?> GetByInvoiceNumberAsync(Guid tenantId, string invoiceNumber, CancellationToken ct)
@@ -135,9 +138,88 @@ public sealed class InMemoryBillingRepository(IPatientRepository patients) : IBi
 
     public Task<BillingInvoice> CreateAsync(BillingInvoice billing, CancellationToken ct)
     {
+        if (billing.RowVersion.Length == 0)
+            billing.RowVersion = NewRowVersion();
+        if (billing.UpdatedAtUtc == default)
+            billing.UpdatedAtUtc = DateTime.UtcNow;
         _billings[billing.Id] = billing;
-        return Task.FromResult(billing);
+        _rowVersions[billing.Id] = billing.RowVersion;
+        return Task.FromResult(CloneBilling(billing));
     }
+
+    public Task UpdateDraftAsync(Guid tenantId, BillingInvoice billing, byte[] expectedRowVersion, CancellationToken ct)
+    {
+        if (!_billings.TryGetValue(billing.Id, out var existing) || existing.TenantId != tenantId)
+            throw new InvalidOperationException("billing_not_found");
+        if (existing.LifecycleStatus != InvoiceLifecycleStatus.Draft)
+            throw new InvalidOperationException("billing_not_draft");
+        if (!_rowVersions.TryGetValue(billing.Id, out var rv) || !rv.SequenceEqual(expectedRowVersion))
+            throw new InvalidOperationException("draft_concurrency_conflict");
+
+        billing.RowVersion = NewRowVersion();
+        billing.UpdatedAtUtc = DateTime.UtcNow;
+        _billings[billing.Id] = CloneBilling(billing);
+        _rowVersions[billing.Id] = billing.RowVersion;
+        return Task.CompletedTask;
+    }
+
+    public Task DeleteDraftAsync(Guid tenantId, Guid id, CancellationToken ct)
+    {
+        if (!_billings.TryGetValue(id, out var existing) || existing.TenantId != tenantId)
+            throw new InvalidOperationException("billing_not_found");
+        if (existing.LifecycleStatus != InvoiceLifecycleStatus.Draft)
+            throw new InvalidOperationException("billing_not_draft");
+        _billings.TryRemove(id, out _);
+        _rowVersions.TryRemove(id, out _);
+        return Task.CompletedTask;
+    }
+
+    public Task FinalizeDraftAsync(Guid tenantId, BillingInvoice billing, CancellationToken ct)
+    {
+        if (!_billings.TryGetValue(billing.Id, out var existing) || existing.TenantId != tenantId)
+            throw new InvalidOperationException("billing_not_found");
+        if (existing.LifecycleStatus != InvoiceLifecycleStatus.Draft)
+            throw new InvalidOperationException("billing_not_draft");
+
+        billing.RowVersion = NewRowVersion();
+        billing.UpdatedAtUtc = DateTime.UtcNow;
+        _billings[billing.Id] = CloneBilling(billing);
+        _rowVersions[billing.Id] = billing.RowVersion;
+        return Task.CompletedTask;
+    }
+
+    private static BillingInvoice CloneBilling(BillingInvoice source) =>
+        new()
+        {
+            Id = source.Id,
+            TenantId = source.TenantId,
+            OutletId = source.OutletId,
+            PatientId = source.PatientId,
+            InvoiceNumber = source.InvoiceNumber,
+            InvoiceDate = source.InvoiceDate,
+            Subtotal = source.Subtotal,
+            TaxAmount = source.TaxAmount,
+            GrandTotal = source.GrandTotal,
+            FiscalStatus = source.FiscalStatus,
+            FbrIrn = source.FbrIrn,
+            LifecycleStatus = source.LifecycleStatus,
+            CreatedByUserId = source.CreatedByUserId,
+            UpdatedByUserId = source.UpdatedByUserId,
+            UpdatedAtUtc = source.UpdatedAtUtc,
+            RowVersion = source.RowVersion.ToArray(),
+            Lines = source.Lines.Select(l => new BillingLine
+            {
+                Id = l.Id,
+                Description = l.Description,
+                Quantity = l.Quantity,
+                Rate = l.Rate,
+                Amount = l.Amount,
+                TaxRatePercent = l.TaxRatePercent,
+                TaxAmount = l.TaxAmount,
+                HsCode = l.HsCode,
+                LineType = l.LineType,
+            }).ToList(),
+        };
 
     public Task UpdateFiscalAsync(Guid tenantId, Guid billingId, FiscalStatus status, string? irn, CancellationToken ct)
     {
@@ -156,15 +238,18 @@ public sealed class InMemoryBillingRepository(IPatientRepository patients) : IBi
         Guid? outletId,
         Guid? patientId,
         string? search,
+        bool includeDrafts,
         CancellationToken ct)
     {
         var list = _billings.Values.Where(b => b.TenantId == tenantId);
+        if (!includeDrafts)
+            list = list.Where(b => b.LifecycleStatus == InvoiceLifecycleStatus.Finalized);
         if (outletId is Guid oid)
             list = list.Where(b => b.OutletId == oid);
         if (from.HasValue)
-            list = list.Where(b => b.InvoiceDate >= from.Value);
+            list = list.Where(b => b.InvoiceDate is not null && b.InvoiceDate >= from.Value);
         if (to.HasValue)
-            list = list.Where(b => b.InvoiceDate <= to.Value);
+            list = list.Where(b => b.InvoiceDate is not null && b.InvoiceDate <= to.Value);
         if (patientId is Guid pid)
             list = list.Where(b => b.PatientId == pid);
 
@@ -185,7 +270,61 @@ public sealed class InMemoryBillingRepository(IPatientRepository patients) : IBi
             });
         }
 
-        return list.OrderByDescending(b => b.InvoiceDate).ToList();
+        return list
+            .OrderByDescending(b => b.InvoiceDate ?? DateOnly.MinValue)
+            .ThenByDescending(b => b.InvoiceNumber)
+            .ToList();
+    }
+
+    public async Task<(IReadOnlyList<BillingInvoice> Items, int TotalCount)> ListLedgerPageAsync(
+        Guid tenantId,
+        DateOnly? from,
+        DateOnly? to,
+        Guid? outletId,
+        Guid? patientId,
+        string? search,
+        bool includeDrafts,
+        int page,
+        int pageSize,
+        CancellationToken ct)
+    {
+        var all = await ListLedgerAsync(tenantId, from, to, outletId, patientId, search, includeDrafts, ct);
+        var total = all.Count;
+        var items = all.Skip((page - 1) * pageSize).Take(pageSize).ToList();
+        return (items, total);
+    }
+
+    public async Task<(IReadOnlyList<BillingDraftListRow> Items, int TotalCount)> ListDraftsPageAsync(
+        Guid tenantId,
+        Guid? outletId,
+        int page,
+        int pageSize,
+        CancellationToken ct)
+    {
+        var list = _billings.Values
+            .Where(b => b.TenantId == tenantId && b.LifecycleStatus == InvoiceLifecycleStatus.Draft);
+        if (outletId is Guid oid)
+            list = list.Where(b => b.OutletId == oid);
+        var ordered = list.OrderByDescending(b => b.UpdatedAtUtc).ToList();
+        var total = ordered.Count;
+        var pageItems = ordered.Skip((page - 1) * pageSize).Take(pageSize).ToList();
+        var patientMap = await patients.GetByIdsAsync(
+            tenantId,
+            pageItems.Select(b => b.PatientId).Distinct().ToList(),
+            ct);
+        var rows = pageItems.Select(b =>
+        {
+            patientMap.TryGetValue(b.PatientId, out var patient);
+            return new BillingDraftListRow(
+                b.Id,
+                b.InvoiceNumber,
+                b.PatientId,
+                patient?.Name ?? "—",
+                b.GrandTotal,
+                b.UpdatedAtUtc,
+                b.RowVersion.ToArray());
+        }).ToList();
+        return (rows, total);
     }
 
     public Task<IReadOnlyList<BillingInvoice>> ListByPatientIdAsync(
@@ -195,7 +334,8 @@ public sealed class InMemoryBillingRepository(IPatientRepository patients) : IBi
         CancellationToken ct)
     {
         var list = _billings.Values
-            .Where(b => b.TenantId == tenantId && b.PatientId == patientId)
+            .Where(b => b.TenantId == tenantId && b.PatientId == patientId
+                && b.LifecycleStatus == InvoiceLifecycleStatus.Finalized)
             .OrderByDescending(b => b.InvoiceDate)
             .ThenByDescending(b => b.InvoiceNumber)
             .Take(limit)
@@ -210,7 +350,7 @@ public sealed class InMemoryBillingRepository(IPatientRepository patients) : IBi
         Guid? outletId,
         CancellationToken ct)
     {
-        var headers = await ListLedgerAsync(tenantId, from, to, outletId, null, null, ct);
+        var headers = await ListLedgerAsync(tenantId, from, to, outletId, null, null, includeDrafts: false, ct);
         var buckets = new Dictionary<string, (int Qty, HashSet<Guid> Invoices, decimal Sub, decimal Tax)>(StringComparer.OrdinalIgnoreCase);
         foreach (var billing in headers)
         {

@@ -4,7 +4,14 @@ All notable changes to MedTax.
 
 ## [Unreleased]
 
+### Fixed
+
+- **CI integration tests:** `MedTaxWebApplicationFactory` uses in-memory persistence (no SQL on startup); `Testing` env allows demo login; FluentValidation errors return HTTP 400; fiscal/outbox and revenue tests isolate shared in-memory state.
+
 ### Added
+- **Invoice drafts** — save as `DRAFT-*`, edit with optimistic concurrency, finalize to `INV-*` and enqueue FBR/PRA (no fiscal submission while draft)
+- Migration `015_billing_draft_lifecycle.sql` (`LifecycleStatus`, audit fields, `ROWVERSION`)
+- Billing API: `POST/PUT/DELETE /api/v1/billings/{id}/draft`, `POST …/finalize`, `GET …/drafts/page`; ledger `includeDrafts` for lookup
 - Operations dashboard landing page with KPIs, attention items, compliance progress
 - 14-day revenue chart and invoice compliance table
 - Request cancellation support in API hooks

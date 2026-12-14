@@ -8,11 +8,11 @@ using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace MedTax.IntegrationTests;
 
-public sealed class DashboardDateRangeFilterTests : IClassFixture<WebApplicationFactory<Program>>
+public sealed class DashboardDateRangeFilterTests : IClassFixture<MedTaxWebApplicationFactory>
 {
     private readonly HttpClient _client;
 
-    public DashboardDateRangeFilterTests(WebApplicationFactory<Program> factory)
+    public DashboardDateRangeFilterTests(MedTaxWebApplicationFactory factory)
     {
         _client = factory.CreateClient();
         IntegrationAuth.AuthenticateAdminAsync(_client).GetAwaiter().GetResult();

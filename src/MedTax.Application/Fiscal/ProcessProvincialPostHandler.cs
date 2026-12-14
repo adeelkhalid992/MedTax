@@ -1,6 +1,7 @@
 using System.Text.Json;
 using MedTax.Application.Abstractions.Persistence;
 using MedTax.Application.Abstractions.Provincial;
+using MedTax.Domain.Entities;
 
 namespace MedTax.Application.Fiscal;
 
@@ -16,6 +17,10 @@ public sealed class ProcessProvincialPostHandler(
         var billing = await billings.GetByIdAsync(tenantId, billingId, ct)
             ?? throw new InvalidOperationException("billing_not_found");
         if (billing.TaxAmount <= 0)
+            return;
+        if (billing.LifecycleStatus != InvoiceLifecycleStatus.Finalized)
+            return;
+        if (billing.InvoiceDate is not DateOnly invoiceDate)
             return;
 
         var patient = await patients.GetByIdAsync(tenantId, billing.PatientId, ct)
@@ -34,7 +39,7 @@ public sealed class ProcessProvincialPostHandler(
         var taxedLine = billing.Lines.FirstOrDefault(l => l.TaxAmount > 0) ?? billing.Lines.First();
         var invoice = new ProvincialServiceInvoice(
             billing.InvoiceNumber,
-            billing.InvoiceDate,
+            invoiceDate,
             tenant.NtnOrCnic,
             tenant.Name,
             patient.Name,

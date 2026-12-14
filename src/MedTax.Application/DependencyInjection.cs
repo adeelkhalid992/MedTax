@@ -33,6 +33,11 @@ public static class DependencyInjection
         services.AddScoped<ListPatientBillingsHandler>();
         services.AddScoped<UpsertCatalogServiceHandler>();
         services.AddScoped<CreateBillingHandler>();
+        services.AddScoped<SaveBillingDraftHandler>();
+        services.AddScoped<UpdateBillingDraftHandler>();
+        services.AddScoped<DeleteBillingDraftHandler>();
+        services.AddScoped<FinalizeBillingHandler>();
+        services.AddScoped<ListBillingDraftsPageHandler>();
         services.AddScoped<CreateCreditNoteHandler>();
         services.AddScoped<GetBillingDetailHandler>();
         services.AddScoped<ProcessFiscalPostHandler>();

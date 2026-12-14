@@ -2,11 +2,11 @@ using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace MedTax.IntegrationTests;
 
-public sealed class SubmissionLogExportTests : IClassFixture<WebApplicationFactory<Program>>
+public sealed class SubmissionLogExportTests : IClassFixture<MedTaxWebApplicationFactory>
 {
     private readonly HttpClient _client;
 
-    public SubmissionLogExportTests(WebApplicationFactory<Program> factory)
+    public SubmissionLogExportTests(MedTaxWebApplicationFactory factory)
     {
         _client = factory.CreateClient();
         IntegrationAuth.AuthenticateAdminAsync(_client).GetAwaiter().GetResult();

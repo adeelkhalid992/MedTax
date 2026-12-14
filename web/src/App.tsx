@@ -1,11 +1,11 @@
 import { useCallback, useMemo, useState } from "react";
+import { useAppTab } from "@/hooks/useAppTab";
 import { AppNavigationProvider } from "@/context/AppNavigationContext";
 import { AppShell } from "@/components/layout/AppShell";
-import type { AppTab } from "@/components/layout/Sidebar";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
 import { LoginForm } from "./features/auth/components/LoginForm";
-import { BillingEntryForm } from "./features/billing/components/BillingEntryForm";
+import { NewInvoicePage } from "./features/billing/components/NewInvoicePage";
 import { CatalogAdminPage } from "./features/catalog/components/CatalogAdminPage";
 import { DashboardPage } from "./features/dashboard/components/DashboardPage";
 import { HelpPage } from "./features/help/components/HelpPage";
@@ -21,13 +21,13 @@ import { isTenantAdmin } from "./lib/api";
 
 export default function App() {
   const { isAuthenticated: authed, markLoggedIn, signOut } = useAuthSession();
-  const [tab, setTab] = useState<AppTab>("dashboard");
+  const admin = isTenantAdmin();
+  const { tab, setTab } = useAppTab(admin);
   const [billingPrefill, setBillingPrefill] = useState<{ patient: Patient; nonce: number } | null>(null);
   const [reportsNavigation, setReportsNavigation] = useState<ReportsNavigation | null>(null);
   const [settingsFocus, setSettingsFocus] = useState<"fbr" | null>(null);
   const [logoutConfirm, setLogoutConfirm] = useState(false);
   const [billingPrintNonce, setBillingPrintNonce] = useState(0);
-  const admin = isTenantAdmin();
 
   const openReports = useCallback((nav: Omit<ReportsNavigation, "nonce">) => {
     setReportsNavigation({ ...nav, nonce: Date.now() });
@@ -84,7 +84,7 @@ export default function App() {
         )}
         {tab === "patients" && <PatientsPage onBillPatient={billPatient} />}
         {tab === "billing" && (
-          <BillingEntryForm
+          <NewInvoicePage
             prefill={billingPrefill}
             onPrefillConsumed={() => setBillingPrefill(null)}
             onBillPatient={billPatient}

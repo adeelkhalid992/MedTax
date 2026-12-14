@@ -1,5 +1,7 @@
+import * as React from "react"
 import { Button as ButtonPrimitive } from "@base-ui/react/button"
 import { cva, type VariantProps } from "class-variance-authority"
+import { toUiLabel } from "@/lib/text/uiLabelCase"
 import { cn } from "@/lib/utils"
 
 const buttonVariants = cva(
@@ -40,10 +42,15 @@ const buttonVariants = cva(
   }
 )
 
+function formatButtonLabel(child: React.ReactNode): React.ReactNode {
+  return typeof child === "string" ? toUiLabel(child) : child
+}
+
 function Button({
   className,
   variant = "default",
   size = "default",
+  children,
   ...props
 }: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
   return (
@@ -51,7 +58,9 @@ function Button({
       data-slot="button"
       className={cn(buttonVariants({ variant, size, className }))}
       {...props}
-    />
+    >
+      {React.Children.map(children, formatButtonLabel)}
+    </ButtonPrimitive>
   )
 }
 

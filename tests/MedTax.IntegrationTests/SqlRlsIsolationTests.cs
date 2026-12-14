@@ -7,11 +7,11 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace MedTax.IntegrationTests;
 
-public sealed class SqlRlsIsolationTests : IClassFixture<WebApplicationFactory<Program>>
+public sealed class SqlRlsIsolationTests : IClassFixture<MedTaxSqlWebApplicationFactory>
 {
-    private readonly WebApplicationFactory<Program> _factory;
+    private readonly MedTaxSqlWebApplicationFactory _factory;
 
-    public SqlRlsIsolationTests(WebApplicationFactory<Program> factory) => _factory = factory;
+    public SqlRlsIsolationTests(MedTaxSqlWebApplicationFactory factory) => _factory = factory;
 
     [Fact]
     [Trait("Category", "SqlServer")]

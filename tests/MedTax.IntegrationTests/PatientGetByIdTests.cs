@@ -5,11 +5,11 @@ using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace MedTax.IntegrationTests;
 
-public sealed class PatientGetByIdTests : IClassFixture<WebApplicationFactory<Program>>
+public sealed class PatientGetByIdTests : IClassFixture<MedTaxWebApplicationFactory>
 {
     private readonly HttpClient _client;
 
-    public PatientGetByIdTests(WebApplicationFactory<Program> factory)
+    public PatientGetByIdTests(MedTaxWebApplicationFactory factory)
     {
         _client = factory.CreateClient();
         IntegrationAuth.AuthenticateAdminAsync(_client).GetAwaiter().GetResult();
@@ -19,7 +19,7 @@ public sealed class PatientGetByIdTests : IClassFixture<WebApplicationFactory<Pr
     public async Task Get_patient_by_id_returns_summary()
     {
         var registerRes = await _client.PostAsJsonAsync("/api/v1/patients", new RegisterPatientCommand(
-            "Get By Id Patient", "3520212345728", null, "Sindh", "Karachi", null));
+            "Get By Id Patient", null, null, "Sindh", "Karachi South", null));
         registerRes.EnsureSuccessStatusCode();
         var created = await registerRes.Content.ReadFromJsonAsync<JsonElement>();
         var id = created.GetProperty("id").GetGuid();

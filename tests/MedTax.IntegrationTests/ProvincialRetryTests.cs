@@ -10,12 +10,12 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace MedTax.IntegrationTests;
 
-public sealed class ProvincialRetryTests : IClassFixture<WebApplicationFactory<Program>>
+public sealed class ProvincialRetryTests : IClassFixture<MedTaxWebApplicationFactory>
 {
-    private readonly WebApplicationFactory<Program> _factory;
+    private readonly MedTaxWebApplicationFactory _factory;
     private readonly HttpClient _client;
 
-    public ProvincialRetryTests(WebApplicationFactory<Program> factory)
+    public ProvincialRetryTests(MedTaxWebApplicationFactory factory)
     {
         _factory = factory;
         _client = factory.CreateClient();

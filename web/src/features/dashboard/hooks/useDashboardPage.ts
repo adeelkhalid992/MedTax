@@ -52,7 +52,9 @@ export function useDashboardPage(_callbacks: DashboardPageCallbacks) {
     void Promise.all([fetchDashboard(range), fetchBillingLedger(range)])
       .then(([summary, ledgerRows]) => {
         setData(summary);
-        const sorted = [...ledgerRows].sort((a, b) => b.invoiceDate.localeCompare(a.invoiceDate));
+        const sorted = [...ledgerRows].sort((a, b) =>
+          (b.invoiceDate ?? "").localeCompare(a.invoiceDate ?? ""),
+        );
         setLedger(sorted);
       })
       .catch(() => setError("Could not load dashboard"))

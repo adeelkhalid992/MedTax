@@ -30,6 +30,7 @@ public sealed class AuthController(LoginHandler login, ChangePasswordHandler cha
     {
         if (!environment.IsDevelopment()
             && !string.Equals(environment.EnvironmentName, "Docker", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(environment.EnvironmentName, "Testing", StringComparison.OrdinalIgnoreCase)
             && ProductionConfigurationGuard.IsDemoLogin(request.Username, request.Password))
         {
             return StatusCode(StatusCodes.Status403Forbidden, "demo_login_disabled");

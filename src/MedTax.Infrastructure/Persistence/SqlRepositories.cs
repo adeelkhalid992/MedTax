@@ -87,13 +87,17 @@ public sealed class SqlPatientRepository(ISqlConnectionFactory db, ICnicProtecto
 
 public sealed class SqlBillingRepository(ISqlConnectionFactory db) : IBillingRepository
 {
+    private const string BillingHeaderSelect = """
+        Id, TenantId, OutletId, PatientId, InvoiceNumber, InvoiceDate, Subtotal, TaxAmount, GrandTotal,
+        FiscalStatus, FbrIrn, LifecycleStatus, CreatedByUserId, UpdatedByUserId, UpdatedAtUtc, RowVersion
+        """;
+
     public async Task<BillingInvoice?> GetByIdAsync(Guid tenantId, Guid id, CancellationToken ct)
     {
         await using var conn = await db.OpenAsync(tenantId, ct);
         var header = await conn.QuerySingleOrDefaultAsync<BillingInvoice>(
-            """
-            SELECT Id, TenantId, OutletId, PatientId, InvoiceNumber, InvoiceDate, Subtotal, TaxAmount, GrandTotal,
-                   FiscalStatus, FbrIrn
+            $"""
+            SELECT {BillingHeaderSelect}
             FROM billing.Billings WHERE Id = @id AND TenantId = @tenantId
             """,
             new { id, tenantId });
@@ -126,8 +130,10 @@ public sealed class SqlBillingRepository(ISqlConnectionFactory db) : IBillingRep
         await using var tx = await conn.BeginTransactionAsync(ct);
         await conn.ExecuteAsync(
             """
-            INSERT INTO billing.Billings (Id, TenantId, OutletId, PatientId, InvoiceNumber, InvoiceDate, Subtotal, TaxAmount, GrandTotal, FiscalStatus, FbrIrn)
-            VALUES (@Id, @TenantId, @OutletId, @PatientId, @InvoiceNumber, @InvoiceDate, @Subtotal, @TaxAmount, @GrandTotal, @FiscalStatus, @FbrIrn)
+            INSERT INTO billing.Billings (Id, TenantId, OutletId, PatientId, InvoiceNumber, InvoiceDate, Subtotal, TaxAmount, GrandTotal,
+                FiscalStatus, FbrIrn, LifecycleStatus, CreatedByUserId, UpdatedByUserId, UpdatedAtUtc)
+            VALUES (@Id, @TenantId, @OutletId, @PatientId, @InvoiceNumber, @InvoiceDate, @Subtotal, @TaxAmount, @GrandTotal,
+                @FiscalStatus, @FbrIrn, @LifecycleStatus, @CreatedByUserId, @UpdatedByUserId, @UpdatedAtUtc)
             """,
             billing, tx);
         foreach (var line in billing.Lines)
@@ -153,7 +159,139 @@ public sealed class SqlBillingRepository(ISqlConnectionFactory db) : IBillingRep
                 tx);
         }
         await tx.CommitAsync(ct);
-        return billing;
+        return await GetByIdAsync(billing.TenantId, billing.Id, ct) ?? billing;
+    }
+
+    public async Task UpdateDraftAsync(Guid tenantId, BillingInvoice billing, byte[] expectedRowVersion, CancellationToken ct)
+    {
+        await using var conn = await db.OpenAsync(tenantId, ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        var updated = await conn.ExecuteAsync(
+            """
+            UPDATE billing.Billings
+            SET OutletId = @OutletId, PatientId = @PatientId, Subtotal = @Subtotal, TaxAmount = @TaxAmount, GrandTotal = @GrandTotal,
+                UpdatedByUserId = @UpdatedByUserId, UpdatedAtUtc = @UpdatedAtUtc
+            WHERE Id = @Id AND TenantId = @tenantId AND LifecycleStatus = 0 AND RowVersion = @expectedRowVersion
+            """,
+            new
+            {
+                billing.OutletId,
+                billing.PatientId,
+                billing.Subtotal,
+                billing.TaxAmount,
+                billing.GrandTotal,
+                billing.UpdatedByUserId,
+                billing.UpdatedAtUtc,
+                billing.Id,
+                tenantId,
+                expectedRowVersion,
+            },
+            tx);
+        if (updated == 0)
+            throw new InvalidOperationException("draft_concurrency_conflict");
+
+        await conn.ExecuteAsync("DELETE FROM billing.BillingLines WHERE BillingId = @Id", new { billing.Id }, tx);
+        foreach (var line in billing.Lines)
+        {
+            await conn.ExecuteAsync(
+                """
+                INSERT INTO billing.BillingLines (Id, BillingId, Description, Quantity, Rate, Amount, TaxRatePercent, TaxAmount, HsCode, LineType)
+                VALUES (@Id, @BillingId, @Description, @Quantity, @Rate, @Amount, @TaxRatePercent, @TaxAmount, @HsCode, @LineType)
+                """,
+                new
+                {
+                    line.Id,
+                    BillingId = billing.Id,
+                    line.Description,
+                    line.Quantity,
+                    line.Rate,
+                    line.Amount,
+                    line.TaxRatePercent,
+                    line.TaxAmount,
+                    line.HsCode,
+                    line.LineType,
+                },
+                tx);
+        }
+
+        await tx.CommitAsync(ct);
+    }
+
+    public async Task DeleteDraftAsync(Guid tenantId, Guid id, CancellationToken ct)
+    {
+        await using var conn = await db.OpenAsync(tenantId, ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        var exists = await conn.ExecuteScalarAsync<int>(
+            "SELECT COUNT(*) FROM billing.Billings WHERE Id = @id AND TenantId = @tenantId AND LifecycleStatus = 0",
+            new { id, tenantId },
+            tx);
+        if (exists == 0)
+            throw new InvalidOperationException("billing_not_draft");
+        await conn.ExecuteAsync("DELETE FROM billing.BillingLines WHERE BillingId = @id", new { id }, tx);
+        await conn.ExecuteAsync(
+            "DELETE FROM billing.Billings WHERE Id = @id AND TenantId = @tenantId AND LifecycleStatus = 0",
+            new { id, tenantId },
+            tx);
+        await tx.CommitAsync(ct);
+    }
+
+    public async Task FinalizeDraftAsync(Guid tenantId, BillingInvoice billing, CancellationToken ct)
+    {
+        await using var conn = await db.OpenAsync(tenantId, ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        var updated = await conn.ExecuteAsync(
+            """
+            UPDATE billing.Billings
+            SET OutletId = @OutletId, PatientId = @PatientId, InvoiceNumber = @InvoiceNumber, InvoiceDate = @InvoiceDate,
+                Subtotal = @Subtotal, TaxAmount = @TaxAmount, GrandTotal = @GrandTotal, FiscalStatus = @FiscalStatus,
+                LifecycleStatus = @LifecycleStatus, UpdatedByUserId = @UpdatedByUserId, UpdatedAtUtc = @UpdatedAtUtc
+            WHERE Id = @Id AND TenantId = @tenantId AND LifecycleStatus = 0
+            """,
+            new
+            {
+                billing.OutletId,
+                billing.PatientId,
+                billing.InvoiceNumber,
+                billing.InvoiceDate,
+                billing.Subtotal,
+                billing.TaxAmount,
+                billing.GrandTotal,
+                FiscalStatus = (byte)billing.FiscalStatus,
+                LifecycleStatus = (byte)billing.LifecycleStatus,
+                billing.UpdatedByUserId,
+                billing.UpdatedAtUtc,
+                billing.Id,
+                tenantId,
+            },
+            tx);
+        if (updated == 0)
+            throw new InvalidOperationException("billing_not_draft");
+
+        await conn.ExecuteAsync("DELETE FROM billing.BillingLines WHERE BillingId = @Id", new { billing.Id }, tx);
+        foreach (var line in billing.Lines)
+        {
+            await conn.ExecuteAsync(
+                """
+                INSERT INTO billing.BillingLines (Id, BillingId, Description, Quantity, Rate, Amount, TaxRatePercent, TaxAmount, HsCode, LineType)
+                VALUES (@Id, @BillingId, @Description, @Quantity, @Rate, @Amount, @TaxRatePercent, @TaxAmount, @HsCode, @LineType)
+                """,
+                new
+                {
+                    line.Id,
+                    BillingId = billing.Id,
+                    line.Description,
+                    line.Quantity,
+                    line.Rate,
+                    line.Amount,
+                    line.TaxRatePercent,
+                    line.TaxAmount,
+                    line.HsCode,
+                    line.LineType,
+                },
+                tx);
+        }
+
+        await tx.CommitAsync(ct);
     }
 
     public async Task UpdateFiscalAsync(Guid tenantId, Guid billingId, FiscalStatus status, string? irn, CancellationToken ct)
@@ -171,12 +309,14 @@ public sealed class SqlBillingRepository(ISqlConnectionFactory db) : IBillingRep
         Guid? outletId,
         Guid? patientId,
         string? search,
+        bool includeDrafts,
         CancellationToken ct)
     {
         await using var conn = await db.OpenAsync(tenantId, ct);
         var normalizedSearch = BillingLedgerSearch.Normalize(search);
         var sql = """
-            SELECT b.Id, b.TenantId, b.OutletId, b.PatientId, b.InvoiceNumber, b.InvoiceDate, b.Subtotal, b.TaxAmount, b.GrandTotal, b.FiscalStatus, b.FbrIrn
+            SELECT b.Id, b.TenantId, b.OutletId, b.PatientId, b.InvoiceNumber, b.InvoiceDate, b.Subtotal, b.TaxAmount, b.GrandTotal,
+                   b.FiscalStatus, b.FbrIrn, b.LifecycleStatus, b.CreatedByUserId, b.UpdatedByUserId, b.UpdatedAtUtc, b.RowVersion
             FROM billing.Billings b
             """;
         if (normalizedSearch is not null)
@@ -188,6 +328,8 @@ public sealed class SqlBillingRepository(ISqlConnectionFactory db) : IBillingRep
         }
 
         sql += " WHERE b.TenantId = @tenantId";
+        if (!includeDrafts)
+            sql += " AND b.LifecycleStatus = 1";
         if (outletId is Guid) sql += " AND b.OutletId = @outletId";
         if (from.HasValue) sql += " AND b.InvoiceDate >= @from";
         if (to.HasValue) sql += " AND b.InvoiceDate <= @to";
@@ -203,7 +345,7 @@ public sealed class SqlBillingRepository(ISqlConnectionFactory db) : IBillingRep
                 """;
         }
 
-        sql += " ORDER BY b.InvoiceDate DESC";
+        sql += " ORDER BY b.InvoiceDate DESC, b.InvoiceNumber DESC";
         var searchPattern = normalizedSearch is null
             ? null
             : BillingLedgerSearch.ToSqlLikePattern(normalizedSearch);
@@ -211,6 +353,97 @@ public sealed class SqlBillingRepository(ISqlConnectionFactory db) : IBillingRep
             sql,
             new { tenantId, from, to, outletId, patientId, searchPattern })).ToList();
         return rows;
+    }
+
+    public async Task<(IReadOnlyList<BillingInvoice> Items, int TotalCount)> ListLedgerPageAsync(
+        Guid tenantId,
+        DateOnly? from,
+        DateOnly? to,
+        Guid? outletId,
+        Guid? patientId,
+        string? search,
+        bool includeDrafts,
+        int page,
+        int pageSize,
+        CancellationToken ct)
+    {
+        await using var conn = await db.OpenAsync(tenantId, ct);
+        var normalizedSearch = BillingLedgerSearch.Normalize(search);
+        var fromJoin = """
+            FROM billing.Billings b
+            """;
+        if (normalizedSearch is not null)
+        {
+            fromJoin += """
+                
+                INNER JOIN patient.Patients p ON p.Id = b.PatientId AND p.TenantId = b.TenantId
+                """;
+        }
+
+        var where = " WHERE b.TenantId = @tenantId";
+        if (!includeDrafts)
+            where += " AND b.LifecycleStatus = 1";
+        if (outletId is Guid) where += " AND b.OutletId = @outletId";
+        if (from.HasValue) where += " AND b.InvoiceDate >= @from";
+        if (to.HasValue) where += " AND b.InvoiceDate <= @to";
+        if (patientId is Guid) where += " AND b.PatientId = @patientId";
+        if (normalizedSearch is not null)
+        {
+            where += """
+                 AND (
+                    b.InvoiceNumber LIKE @searchPattern
+                    OR p.MrNumber LIKE @searchPattern
+                    OR p.Name LIKE @searchPattern
+                )
+                """;
+        }
+
+        var searchPattern = normalizedSearch is null
+            ? null
+            : BillingLedgerSearch.ToSqlLikePattern(normalizedSearch);
+        var args = new { tenantId, from, to, outletId, patientId, searchPattern, offset = (page - 1) * pageSize, pageSize };
+
+        var totalCount = await conn.ExecuteScalarAsync<int>($"SELECT COUNT(*) {fromJoin}{where}", args);
+        if (totalCount == 0)
+            return ([], 0);
+
+        var select = """
+            SELECT b.Id, b.TenantId, b.OutletId, b.PatientId, b.InvoiceNumber, b.InvoiceDate, b.Subtotal, b.TaxAmount, b.GrandTotal,
+                   b.FiscalStatus, b.FbrIrn, b.LifecycleStatus, b.CreatedByUserId, b.UpdatedByUserId, b.UpdatedAtUtc, b.RowVersion
+            """;
+        var dataSql =
+            $"{select}{fromJoin}{where} ORDER BY b.InvoiceDate DESC, b.InvoiceNumber DESC OFFSET @offset ROWS FETCH NEXT @pageSize ROWS ONLY";
+        var rows = (await conn.QueryAsync<BillingInvoice>(dataSql, args)).ToList();
+        return (rows, totalCount);
+    }
+
+    public async Task<(IReadOnlyList<BillingDraftListRow> Items, int TotalCount)> ListDraftsPageAsync(
+        Guid tenantId,
+        Guid? outletId,
+        int page,
+        int pageSize,
+        CancellationToken ct)
+    {
+        await using var conn = await db.OpenAsync(tenantId, ct);
+        var fromJoin = """
+            FROM billing.Billings b
+            INNER JOIN patient.Patients p ON p.Id = b.PatientId AND p.TenantId = b.TenantId
+            """;
+        var where = " WHERE b.TenantId = @tenantId AND b.LifecycleStatus = 0";
+        if (outletId is Guid) where += " AND b.OutletId = @outletId";
+        var args = new { tenantId, outletId, offset = (page - 1) * pageSize, pageSize };
+        var totalCount = await conn.ExecuteScalarAsync<int>($"SELECT COUNT(*) {fromJoin}{where}", args);
+        if (totalCount == 0)
+            return ([], 0);
+
+        var sql = $"""
+            SELECT b.Id, b.InvoiceNumber, b.PatientId, p.Name AS PatientName, b.GrandTotal, b.UpdatedAtUtc, b.RowVersion
+            {fromJoin}{where}
+            ORDER BY b.UpdatedAtUtc DESC
+            OFFSET @offset ROWS FETCH NEXT @pageSize ROWS ONLY
+            """;
+        var rows = (await conn.QueryAsync<BillingDraftListRow>(sql, args)).ToList();
+        return (rows, totalCount);
     }
 
     public async Task<IReadOnlyList<BillingInvoice>> ListByPatientIdAsync(
@@ -221,9 +454,10 @@ public sealed class SqlBillingRepository(ISqlConnectionFactory db) : IBillingRep
     {
         await using var conn = await db.OpenAsync(tenantId, ct);
         var sql = """
-            SELECT TOP (@limit) Id, TenantId, OutletId, PatientId, InvoiceNumber, InvoiceDate, Subtotal, TaxAmount, GrandTotal, FiscalStatus, FbrIrn
+            SELECT TOP (@limit) Id, TenantId, OutletId, PatientId, InvoiceNumber, InvoiceDate, Subtotal, TaxAmount, GrandTotal,
+                   FiscalStatus, FbrIrn, LifecycleStatus, CreatedByUserId, UpdatedByUserId, UpdatedAtUtc, RowVersion
             FROM billing.Billings
-            WHERE TenantId = @tenantId AND PatientId = @patientId
+            WHERE TenantId = @tenantId AND PatientId = @patientId AND LifecycleStatus = 1
             ORDER BY InvoiceDate DESC, InvoiceNumber DESC
             """;
         var rows = (await conn.QueryAsync<BillingInvoice>(sql, new { tenantId, patientId, limit })).ToList();
@@ -247,7 +481,7 @@ public sealed class SqlBillingRepository(ISqlConnectionFactory db) : IBillingRep
                    SUM(l.Amount + l.TaxAmount) AS GrandTotal
             FROM billing.BillingLines l
             INNER JOIN billing.Billings b ON b.Id = l.BillingId
-            WHERE b.TenantId = @tenantId
+            WHERE b.TenantId = @tenantId AND b.LifecycleStatus = 1
             """;
         if (outletId is Guid) sql += " AND b.OutletId = @outletId";
         if (from.HasValue) sql += " AND b.InvoiceDate >= @from";

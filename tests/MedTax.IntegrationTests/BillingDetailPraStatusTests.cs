@@ -9,12 +9,12 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace MedTax.IntegrationTests;
 
-public sealed class BillingDetailPraStatusTests : IClassFixture<WebApplicationFactory<Program>>
+public sealed class BillingDetailPraStatusTests : IClassFixture<MedTaxWebApplicationFactory>
 {
-    private readonly WebApplicationFactory<Program> _factory;
+    private readonly MedTaxWebApplicationFactory _factory;
     private readonly HttpClient _client;
 
-    public BillingDetailPraStatusTests(WebApplicationFactory<Program> factory)
+    public BillingDetailPraStatusTests(MedTaxWebApplicationFactory factory)
     {
         _factory = factory;
         _client = factory.CreateClient();

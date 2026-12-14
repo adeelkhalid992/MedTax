@@ -7,11 +7,11 @@ using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace MedTax.IntegrationTests;
 
-public sealed class BillingLedgerPatientTests : IClassFixture<WebApplicationFactory<Program>>
+public sealed class BillingLedgerPatientTests : IClassFixture<MedTaxWebApplicationFactory>
 {
     private readonly HttpClient _client;
 
-    public BillingLedgerPatientTests(WebApplicationFactory<Program> factory)
+    public BillingLedgerPatientTests(MedTaxWebApplicationFactory factory)
     {
         _client = factory.CreateClient();
         IntegrationAuth.AuthenticateAdminAsync(_client).GetAwaiter().GetResult();

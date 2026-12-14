@@ -5,11 +5,11 @@ using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace MedTax.IntegrationTests;
 
-public sealed class GeoReferenceTests : IClassFixture<WebApplicationFactory<Program>>
+public sealed class GeoReferenceTests : IClassFixture<MedTaxWebApplicationFactory>
 {
     private readonly HttpClient _client;
 
-    public GeoReferenceTests(WebApplicationFactory<Program> factory)
+    public GeoReferenceTests(MedTaxWebApplicationFactory factory)
     {
         _client = factory.CreateClient();
         IntegrationAuth.AuthenticateAdminAsync(_client).GetAwaiter().GetResult();
@@ -32,6 +32,6 @@ public sealed class GeoReferenceTests : IClassFixture<WebApplicationFactory<Prog
     {
         var res = await _client.PostAsJsonAsync("/api/v1/patients", new RegisterPatientCommand(
             "Geo Test", null, null, "Sindh", "Lahore", null));
-        Assert.False(res.IsSuccessStatusCode);
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, res.StatusCode);
     }
 }

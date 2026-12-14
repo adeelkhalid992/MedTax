@@ -4,11 +4,11 @@ using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace MedTax.IntegrationTests;
 
-public sealed class ChangePasswordTests : IClassFixture<WebApplicationFactory<Program>>
+public sealed class ChangePasswordTests : IClassFixture<MedTaxWebApplicationFactory>
 {
     private readonly HttpClient _client;
 
-    public ChangePasswordTests(WebApplicationFactory<Program> factory) => _client = factory.CreateClient();
+    public ChangePasswordTests(MedTaxWebApplicationFactory factory) => _client = factory.CreateClient();
 
     [Fact]
     public async Task Change_password_then_login_with_new_secret()

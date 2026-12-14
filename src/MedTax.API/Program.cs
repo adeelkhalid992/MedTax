@@ -1,4 +1,5 @@
 using System.Text;
+using FluentValidation;
 using MedTax.API.Auth;
 using MedTax.API.Logging;
 using MedTax.API.Middleware;
@@ -83,6 +84,22 @@ if (!string.IsNullOrWhiteSpace(sqlConnection))
 }
 
 ProductionConfigurationGuard.EnsureProductionReady(app.Environment, app.Configuration);
+app.Use(async (context, next) =>
+{
+    try
+    {
+        await next(context);
+    }
+    catch (ValidationException ex)
+    {
+        context.Response.StatusCode = StatusCodes.Status400BadRequest;
+        await context.Response.WriteAsJsonAsync(new
+        {
+            title = "Validation failed",
+            errors = ex.Errors.Select(e => new { e.PropertyName, e.ErrorMessage }),
+        });
+    }
+});
 app.UseSerilogRequestLogging();
 app.UseCors();
 app.UseRateLimiter();

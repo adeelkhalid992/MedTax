@@ -8,6 +8,9 @@ public interface IBillingRepository
 
     Task<BillingInvoice?> GetByInvoiceNumberAsync(Guid tenantId, string invoiceNumber, CancellationToken ct);
     Task<BillingInvoice> CreateAsync(BillingInvoice billing, CancellationToken ct);
+    Task UpdateDraftAsync(Guid tenantId, BillingInvoice billing, byte[] expectedRowVersion, CancellationToken ct);
+    Task DeleteDraftAsync(Guid tenantId, Guid id, CancellationToken ct);
+    Task FinalizeDraftAsync(Guid tenantId, BillingInvoice billing, CancellationToken ct);
     Task UpdateFiscalAsync(Guid tenantId, Guid billingId, FiscalStatus status, string? irn, CancellationToken ct);
     Task<IReadOnlyList<BillingInvoice>> ListLedgerAsync(
         Guid tenantId,
@@ -16,6 +19,26 @@ public interface IBillingRepository
         Guid? outletId,
         Guid? patientId,
         string? search,
+        bool includeDrafts,
+        CancellationToken ct);
+
+    Task<(IReadOnlyList<BillingInvoice> Items, int TotalCount)> ListLedgerPageAsync(
+        Guid tenantId,
+        DateOnly? from,
+        DateOnly? to,
+        Guid? outletId,
+        Guid? patientId,
+        string? search,
+        bool includeDrafts,
+        int page,
+        int pageSize,
+        CancellationToken ct);
+
+    Task<(IReadOnlyList<BillingDraftListRow> Items, int TotalCount)> ListDraftsPageAsync(
+        Guid tenantId,
+        Guid? outletId,
+        int page,
+        int pageSize,
         CancellationToken ct);
 
     Task<IReadOnlyList<BillingInvoice>> ListByPatientIdAsync(
@@ -31,6 +54,15 @@ public interface IBillingRepository
         Guid? outletId,
         CancellationToken ct);
 }
+
+public sealed record BillingDraftListRow(
+    Guid Id,
+    string InvoiceNumber,
+    Guid PatientId,
+    string PatientName,
+    decimal GrandTotal,
+    DateTime UpdatedAtUtc,
+    byte[] RowVersion);
 
 public sealed record ServiceRevenueRow(
     string ServiceName,

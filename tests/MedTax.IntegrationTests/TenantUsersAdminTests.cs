@@ -5,11 +5,11 @@ using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace MedTax.IntegrationTests;
 
-public sealed class TenantUsersAdminTests : IClassFixture<WebApplicationFactory<Program>>
+public sealed class TenantUsersAdminTests : IClassFixture<MedTaxWebApplicationFactory>
 {
     private readonly HttpClient _client;
 
-    public TenantUsersAdminTests(WebApplicationFactory<Program> factory)
+    public TenantUsersAdminTests(MedTaxWebApplicationFactory factory)
     {
         _client = factory.CreateClient();
         IntegrationAuth.AuthenticateAdminAsync(_client).GetAwaiter().GetResult();

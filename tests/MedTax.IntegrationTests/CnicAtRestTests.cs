@@ -7,12 +7,12 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace MedTax.IntegrationTests;
 
-public sealed class CnicAtRestTests : IClassFixture<WebApplicationFactory<Program>>
+public sealed class CnicAtRestTests : IClassFixture<MedTaxWebApplicationFactory>
 {
     private readonly HttpClient _client;
-    private readonly WebApplicationFactory<Program> _factory;
+    private readonly MedTaxWebApplicationFactory _factory;
 
-    public CnicAtRestTests(WebApplicationFactory<Program> factory)
+    public CnicAtRestTests(MedTaxWebApplicationFactory factory)
     {
         _factory = factory;
         _client = factory.CreateClient();

@@ -17,13 +17,17 @@ export type BillingLineDetail = {
   taxRatePercent: number;
   taxAmount: number;
   hsCode: string;
+  lineType: number;
   creditRemainingQuantity: number;
 };
 
 export type BillingDetail = {
   id: string;
   invoiceNumber: string;
-  invoiceDate: string;
+  invoiceDate: string | null;
+  lifecycleStatus: number;
+  updatedAtUtc: string;
+  rowVersion: string | null;
   patientId: string;
   patientName: string;
   mrNumber: string;
@@ -56,6 +60,101 @@ export type BillingInvoice = Pick<
   BillingDetail,
   "id" | "invoiceNumber" | "invoiceDate" | "subtotal" | "taxAmount" | "grandTotal" | "fiscalStatus" | "fbrIrn" | "patientId"
 >;
+
+export type BillingDraftPageResult = {
+  items: Array<{
+    id: string;
+    invoiceNumber: string;
+    patientId: string;
+    patientName: string;
+    grandTotal: number;
+    updatedAtUtc: string;
+    rowVersion: string;
+  }>;
+  totalCount: number;
+  page: number;
+  pageSize: number;
+};
+
+function mapBillingLines(lines: BillingLineInput[]) {
+  return lines.map((l) => ({
+    description: l.description,
+    quantity: l.quantity,
+    rate: l.rate,
+    hsCode: l.hsCode ?? "998314",
+    lineType: l.lineType ?? 1,
+  }));
+}
+
+export async function saveBillingDraft(
+  patientId: string,
+  lines: BillingLineInput[],
+  outletId?: string,
+): Promise<BillingInvoice> {
+  const res = await apiFetch("/api/v1/billings/drafts", {
+    method: "POST",
+    body: JSON.stringify({
+      patientId,
+      outletId: outletId ?? getOutletId(),
+      lines: mapBillingLines(lines),
+    }),
+  });
+  return res.json();
+}
+
+export async function updateBillingDraft(
+  id: string,
+  patientId: string,
+  lines: BillingLineInput[],
+  rowVersion: string,
+  outletId?: string,
+): Promise<BillingInvoice> {
+  const res = await apiFetch(`/api/v1/billings/${id}/draft`, {
+    method: "PUT",
+    body: JSON.stringify({
+      patientId,
+      outletId: outletId ?? getOutletId(),
+      lines: mapBillingLines(lines),
+      rowVersion,
+    }),
+  });
+  return res.json();
+}
+
+export async function deleteBillingDraft(id: string): Promise<void> {
+  await apiFetch(`/api/v1/billings/${id}/draft`, { method: "DELETE" });
+}
+
+export async function finalizeBilling(
+  id: string,
+  options: {
+    submitToFbr?: boolean;
+    submitToProvincial?: boolean;
+    invoiceDate?: string;
+  } = {},
+): Promise<BillingInvoice> {
+  const res = await apiFetch(`/api/v1/billings/${id}/finalize`, {
+    method: "POST",
+    body: JSON.stringify({
+      submitToFbr: options.submitToFbr ?? false,
+      submitToProvincial: options.submitToProvincial ?? true,
+      invoiceDate: options.invoiceDate ?? null,
+    }),
+  });
+  return res.json();
+}
+
+export async function fetchBillingDraftsPage(
+  params: { outletId?: string; page?: number; pageSize?: number },
+  signal?: AbortSignal,
+): Promise<BillingDraftPageResult> {
+  const q = new URLSearchParams();
+  if (params.outletId) q.set("outletId", params.outletId);
+  q.set("page", String(params.page ?? 1));
+  q.set("pageSize", String(params.pageSize ?? 10));
+  const res = await apiFetch(`/api/v1/billings/drafts/page?${q}`, { signal });
+  return res.json();
+}
 
 export async function createBilling(
   patientId: string,

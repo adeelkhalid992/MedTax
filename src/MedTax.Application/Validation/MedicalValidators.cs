@@ -41,3 +41,45 @@ public sealed class CreateBillingCommandValidator : AbstractValidator<CreateBill
         });
     }
 }
+
+public sealed class SaveBillingDraftCommandValidator : AbstractValidator<SaveBillingDraftCommand>
+{
+    public SaveBillingDraftCommandValidator()
+    {
+        RuleFor(x => x.PatientId).NotEmpty();
+        RuleFor(x => x.OutletId).NotEmpty();
+        RuleFor(x => x.Lines).NotEmpty();
+        RuleForEach(x => x.Lines).ChildRules(line =>
+        {
+            line.RuleFor(l => l.Description).NotEmpty().MaximumLength(200);
+            line.RuleFor(l => l.Rate).GreaterThanOrEqualTo(0).LessThanOrEqualTo(FieldLimits.MaxFee);
+            line.RuleFor(l => l.Quantity).GreaterThan(0);
+        });
+    }
+}
+
+public sealed class UpdateBillingDraftCommandValidator : AbstractValidator<UpdateBillingDraftCommand>
+{
+    public UpdateBillingDraftCommandValidator()
+    {
+        RuleFor(x => x.Id).NotEmpty();
+        RuleFor(x => x.PatientId).NotEmpty();
+        RuleFor(x => x.OutletId).NotEmpty();
+        RuleFor(x => x.Lines).NotEmpty();
+        RuleFor(x => x.RowVersion).NotEmpty();
+        RuleForEach(x => x.Lines).ChildRules(line =>
+        {
+            line.RuleFor(l => l.Description).NotEmpty().MaximumLength(200);
+            line.RuleFor(l => l.Rate).GreaterThanOrEqualTo(0).LessThanOrEqualTo(FieldLimits.MaxFee);
+            line.RuleFor(l => l.Quantity).GreaterThan(0);
+        });
+    }
+}
+
+public sealed class FinalizeBillingCommandValidator : AbstractValidator<FinalizeBillingCommand>
+{
+    public FinalizeBillingCommandValidator()
+    {
+        RuleFor(x => x.Id).NotEmpty();
+    }
+}

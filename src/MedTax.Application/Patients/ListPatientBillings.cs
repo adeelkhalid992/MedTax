@@ -33,7 +33,7 @@ public sealed class ListPatientBillingsHandler(
             .Select(b => new PatientBillingSummaryDto(
                 b.Id,
                 b.InvoiceNumber,
-                b.InvoiceDate,
+                b.InvoiceDate ?? DateOnly.MinValue,
                 b.GrandTotal,
                 b.FiscalStatus))
             .ToList();

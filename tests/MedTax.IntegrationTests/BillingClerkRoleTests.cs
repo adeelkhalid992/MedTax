@@ -7,11 +7,11 @@ using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace MedTax.IntegrationTests;
 
-public sealed class BillingClerkRoleTests : IClassFixture<WebApplicationFactory<Program>>
+public sealed class BillingClerkRoleTests : IClassFixture<MedTaxWebApplicationFactory>
 {
-    private readonly WebApplicationFactory<Program> _factory;
+    private readonly MedTaxWebApplicationFactory _factory;
 
-    public BillingClerkRoleTests(WebApplicationFactory<Program> factory) => _factory = factory;
+    public BillingClerkRoleTests(MedTaxWebApplicationFactory factory) => _factory = factory;
 
     [Fact]
     public async Task Billing_clerk_can_bill_but_not_manage_users_or_fbr_settings()

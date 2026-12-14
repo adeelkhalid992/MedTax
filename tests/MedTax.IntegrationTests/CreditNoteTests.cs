@@ -11,12 +11,12 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace MedTax.IntegrationTests;
 
-public sealed class CreditNoteTests : IClassFixture<WebApplicationFactory<Program>>
+public sealed class CreditNoteTests : IClassFixture<MedTaxWebApplicationFactory>
 {
-    private readonly WebApplicationFactory<Program> _factory;
+    private readonly MedTaxWebApplicationFactory _factory;
     private readonly HttpClient _client;
 
-    public CreditNoteTests(WebApplicationFactory<Program> factory)
+    public CreditNoteTests(MedTaxWebApplicationFactory factory)
     {
         _factory = factory;
         _client = factory.CreateClient();

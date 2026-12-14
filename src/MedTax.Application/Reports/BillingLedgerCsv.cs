@@ -31,7 +31,8 @@ public static class BillingLedgerCsv
         sb.AppendLine(string.Join(",", Headers));
         foreach (var r in rows)
         {
-            sb.Append(CsvFormatting.Escape(r.InvoiceDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
+            var dateText = r.InvoiceDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "";
+            sb.Append(CsvFormatting.Escape(dateText));
             sb.Append(',');
             sb.Append(CsvFormatting.Escape(r.InvoiceNumber));
             sb.Append(',');

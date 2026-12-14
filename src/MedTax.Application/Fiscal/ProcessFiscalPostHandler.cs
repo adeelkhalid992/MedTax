@@ -22,6 +22,10 @@ public sealed class ProcessFiscalPostHandler(
             ?? throw new InvalidOperationException("billing_not_found");
         if (billing.FiscalStatus == FiscalStatus.Posted)
             return;
+        if (billing.LifecycleStatus != InvoiceLifecycleStatus.Finalized)
+            throw new InvalidOperationException("billing_is_draft");
+        if (billing.InvoiceDate is not DateOnly invoiceDate)
+            throw new InvalidOperationException("billing_invoice_date_required");
 
         var patient = await patients.GetByIdAsync(tenantId, billing.PatientId, ct)
             ?? throw new InvalidOperationException("patient_not_found");
@@ -40,7 +44,7 @@ public sealed class ProcessFiscalPostHandler(
         var buyerReg = FieldNormalizer.ToFbrRegistrationNumber(null, patient.CnicDigits);
         var document = new FiscalDocument(
             "Sale Invoice",
-            billing.InvoiceDate,
+            invoiceDate,
             new FiscalParty(sellerReg, tenant.Name, tenant.Province, tenant.Address, "Registered"),
             new FiscalParty(buyerReg, patient.Name, patient.Province, patient.District, "Unregistered"),
             billing.Lines.Select(l => new FiscalLine(

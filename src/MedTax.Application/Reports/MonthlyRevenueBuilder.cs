@@ -18,7 +18,8 @@ public static class MonthlyRevenueBuilder
 
         var monthStart = new DateOnly(asOf.Year, asOf.Month, 1);
         var buckets = billings
-            .GroupBy(b => (b.InvoiceDate.Year, b.InvoiceDate.Month))
+            .Where(b => b.InvoiceDate is not null)
+            .GroupBy(b => (b.InvoiceDate!.Value.Year, b.InvoiceDate!.Value.Month))
             .ToDictionary(
                 g => g.Key,
                 g => new MonthlyRevenuePoint(

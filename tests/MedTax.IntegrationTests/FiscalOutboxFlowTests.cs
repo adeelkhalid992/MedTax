@@ -11,12 +11,12 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace MedTax.IntegrationTests;
 
-public sealed class FiscalOutboxFlowTests : IClassFixture<WebApplicationFactory<Program>>
+public sealed class FiscalOutboxFlowTests : IClassFixture<MedTaxWebApplicationFactory>
 {
-    private readonly WebApplicationFactory<Program> _factory;
+    private readonly MedTaxWebApplicationFactory _factory;
     private readonly HttpClient _client;
 
-    public FiscalOutboxFlowTests(WebApplicationFactory<Program> factory)
+    public FiscalOutboxFlowTests(MedTaxWebApplicationFactory factory)
     {
         _factory = factory;
         _client = factory.CreateClient();
@@ -45,9 +45,12 @@ public sealed class FiscalOutboxFlowTests : IClassFixture<WebApplicationFactory<
         using var scope = _factory.Services.CreateScope();
         var outbox = scope.ServiceProvider.GetRequiredService<IOutboxRepository>();
         var fiscal = scope.ServiceProvider.GetRequiredService<ProcessFiscalPostHandler>();
-        var batch = await outbox.ClaimPendingAsync(5, CancellationToken.None);
-        Assert.NotEmpty(batch);
-        var msg = Assert.Single(batch, m => m.MessageType == "FiscalPost");
+        var batch = await outbox.ClaimPendingAsync(50, CancellationToken.None);
+        Assert.Contains(batch, m => m.MessageType == "FiscalPost");
+        var msg = Assert.Single(
+            batch,
+            m => m.MessageType == "FiscalPost"
+                && m.Payload.Contains(billingId.ToString(), StringComparison.OrdinalIgnoreCase));
         var doc = JsonDocument.Parse(msg.Payload);
         Assert.Equal(billingId, doc.RootElement.GetProperty("BillingId").GetGuid());
 

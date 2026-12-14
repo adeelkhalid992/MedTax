@@ -7,11 +7,11 @@ using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace MedTax.IntegrationTests;
 
-public sealed class SmokeBillingFlowTests : IClassFixture<WebApplicationFactory<Program>>
+public sealed class SmokeBillingFlowTests : IClassFixture<MedTaxWebApplicationFactory>
 {
     private readonly HttpClient _client;
 
-    public SmokeBillingFlowTests(WebApplicationFactory<Program> factory)
+    public SmokeBillingFlowTests(MedTaxWebApplicationFactory factory)
     {
         _client = factory.CreateClient();
         IntegrationAuth.AuthenticateAdminAsync(_client).GetAwaiter().GetResult();

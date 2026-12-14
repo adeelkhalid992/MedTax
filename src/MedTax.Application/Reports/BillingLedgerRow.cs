@@ -5,7 +5,8 @@ namespace MedTax.Application.Reports;
 public sealed record BillingLedgerRow(
     Guid Id,
     string InvoiceNumber,
-    DateOnly InvoiceDate,
+    DateOnly? InvoiceDate,
+    InvoiceLifecycleStatus LifecycleStatus,
     string OutletName,
     Guid PatientId,
     string PatientName,

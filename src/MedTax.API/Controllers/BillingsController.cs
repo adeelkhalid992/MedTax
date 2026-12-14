@@ -13,10 +13,108 @@ namespace MedTax.API.Controllers;
 [Authorize(Roles = TenantRoles.AdminAndBillingClerk)]
 public sealed class BillingsController(
     CreateBillingHandler create,
+    SaveBillingDraftHandler saveDraft,
+    UpdateBillingDraftHandler updateDraft,
+    DeleteBillingDraftHandler deleteDraft,
+    FinalizeBillingHandler finalizeBilling,
+    ListBillingDraftsPageHandler listDraftsPage,
     CreateCreditNoteHandler createCredit,
     GetBillingDetailHandler getDetail,
     ITenantContext tenant) : ControllerBase
 {
+    [HttpPost("drafts")]
+    public async Task<IActionResult> CreateDraft([FromBody] SaveBillingDraftCommand command, CancellationToken ct)
+    {
+        try
+        {
+            var billing = await saveDraft.HandleAsync(command, ct);
+            return Created($"/api/v1/billings/{billing.Id}", billing);
+        }
+        catch (InvalidOperationException ex) when (ex.Message is "auth_required")
+        {
+            return Unauthorized(ex.Message);
+        }
+        catch (InvalidOperationException ex) when (ex.Message is "outlet_not_found" or "patient_not_found")
+        {
+            return NotFound(ex.Message);
+        }
+    }
+
+    [HttpPut("{id:guid}/draft")]
+    public async Task<IActionResult> UpdateDraft(Guid id, [FromBody] UpdateBillingDraftBody body, CancellationToken ct)
+    {
+        try
+        {
+            var command = new UpdateBillingDraftCommand(id, body.PatientId, body.OutletId, body.Lines, body.RowVersion);
+            var billing = await updateDraft.HandleAsync(command, ct);
+            return Ok(billing);
+        }
+        catch (InvalidOperationException ex) when (ex.Message is "auth_required")
+        {
+            return Unauthorized(ex.Message);
+        }
+        catch (InvalidOperationException ex) when (ex.Message is "billing_not_found" or "outlet_not_found" or "patient_not_found")
+        {
+            return NotFound(ex.Message);
+        }
+        catch (InvalidOperationException ex) when (ex.Message is "billing_not_draft" or "draft_concurrency_conflict")
+        {
+            return Conflict(ex.Message);
+        }
+    }
+
+    [HttpDelete("{id:guid}/draft")]
+    public async Task<IActionResult> DeleteDraft(Guid id, CancellationToken ct)
+    {
+        try
+        {
+            await deleteDraft.HandleAsync(new DeleteBillingDraftCommand(id), ct);
+            return NoContent();
+        }
+        catch (InvalidOperationException ex) when (ex.Message is "billing_not_found")
+        {
+            return NotFound(ex.Message);
+        }
+        catch (InvalidOperationException ex) when (ex.Message is "billing_not_draft")
+        {
+            return Conflict(ex.Message);
+        }
+    }
+
+    [HttpPost("{id:guid}/finalize")]
+    public async Task<IActionResult> Finalize(Guid id, [FromBody] FinalizeBillingBody body, CancellationToken ct)
+    {
+        try
+        {
+            var command = new FinalizeBillingCommand(id, body.SubmitToFbr, body.SubmitToProvincial, body.InvoiceDate);
+            var billing = await finalizeBilling.HandleAsync(command, ct);
+            return Ok(billing);
+        }
+        catch (InvalidOperationException ex) when (ex.Message is "auth_required")
+        {
+            return Unauthorized(ex.Message);
+        }
+        catch (InvalidOperationException ex) when (ex.Message is "billing_not_found" or "patient_not_found")
+        {
+            return NotFound(ex.Message);
+        }
+        catch (InvalidOperationException ex) when (ex.Message is "billing_not_draft")
+        {
+            return Conflict(ex.Message);
+        }
+    }
+
+    [HttpGet("drafts/page")]
+    public async Task<IActionResult> DraftsPage(
+        [FromQuery] Guid? outletId,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 10,
+        CancellationToken ct = default)
+    {
+        var result = await listDraftsPage.HandleAsync(outletId, page, pageSize, ct);
+        return Ok(result);
+    }
+
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateBillingCommand command, CancellationToken ct)
     {
@@ -74,6 +172,10 @@ public sealed class BillingsController(
         catch (InvalidOperationException ex) when (ex.Message is "billing_not_found")
         {
             return NotFound(ex.Message);
+        }
+        catch (InvalidOperationException ex) when (ex.Message is "billing_is_draft")
+        {
+            return Conflict(ex.Message);
         }
         catch (InvalidOperationException ex) when (ex.Message is "credit_nothing_remaining")
         {
@@ -168,3 +270,14 @@ public sealed class BillingsController(
 public sealed record CreditNoteLineRequest(Guid BillingLineId, int Quantity);
 
 public sealed record CreateCreditNoteRequest(string Reason, IReadOnlyList<CreditNoteLineRequest>? Lines);
+
+public sealed record UpdateBillingDraftBody(
+    Guid PatientId,
+    Guid OutletId,
+    IReadOnlyList<CreateBillingLineDto> Lines,
+    string RowVersion);
+
+public sealed record FinalizeBillingBody(
+    bool SubmitToFbr,
+    bool SubmitToProvincial = true,
+    DateOnly? InvoiceDate = null);

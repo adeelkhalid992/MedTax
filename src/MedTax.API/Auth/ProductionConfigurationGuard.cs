@@ -8,7 +8,8 @@ internal static class ProductionConfigurationGuard
     internal static void EnsureProductionReady(IHostEnvironment environment, IConfiguration configuration)
     {
         if (environment.IsDevelopment()
-            || string.Equals(environment.EnvironmentName, "Docker", StringComparison.OrdinalIgnoreCase))
+            || string.Equals(environment.EnvironmentName, "Docker", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(environment.EnvironmentName, "Testing", StringComparison.OrdinalIgnoreCase))
             return;
 
         var jwt = configuration.GetSection(JwtOptions.Section).Get<JwtOptions>();

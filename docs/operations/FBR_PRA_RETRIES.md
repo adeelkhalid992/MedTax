@@ -2,6 +2,8 @@
 
 Fiscal posting is **asynchronous**. The API never calls FBR/PRA directly from HTTP handlers; it enqueues outbox messages consumed by **MedTax.Workers**.
 
+**Draft invoices** are internal only: saving or editing a draft does **not** enqueue FBR/PRA. Outbox messages are created when a draft is **finalized** (Create invoice) or when a billing is created directly without a prior draft.
+
 ## Where to retry in the UI
 
 | Symptom | Where | Action |

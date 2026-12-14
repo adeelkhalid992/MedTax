@@ -1,5 +1,6 @@
 import { ChevronDown } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
+import { toUiLabel } from "@/lib/text/uiLabelCase";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 
@@ -41,7 +42,7 @@ export function CollapsibleSection({
         onClick={() => setOpen(!open)}
       >
         <span className="text-left">
-          <span className="block text-sm">{title}</span>
+          <span className="block text-sm">{toUiLabel(title)}</span>
           {description ? <span className="block text-xs font-normal text-muted-foreground">{description}</span> : null}
         </span>
         <ChevronDown className={cn("h-4 w-4 shrink-0 transition-transform", open && "rotate-180")} />

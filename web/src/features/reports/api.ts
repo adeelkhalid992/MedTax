@@ -3,7 +3,8 @@ import { apiFetch, apiFetchRaw } from "@/lib/api";
 export type BillingLedgerRow = {
   id: string;
   invoiceNumber: string;
-  invoiceDate: string;
+  invoiceDate: string | null;
+  lifecycleStatus: number;
   outletName: string;
   patientId: string;
   patientName: string;
@@ -29,10 +30,39 @@ export type ReportRange = {
   outletId?: string;
   patientId?: string;
   search?: string;
+  includeDrafts?: boolean;
 };
 
 export async function fetchBillingLedger(range: ReportRange = {}): Promise<BillingLedgerRow[]> {
   const res = await apiFetch(`/api/v1/reports/billing-ledger${reportQuery(range)}`);
+  return res.json();
+}
+
+export type BillingLedgerPageResult = {
+  items: BillingLedgerRow[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+};
+
+export async function fetchBillingLedgerPage(
+  params: { search: string; page?: number; pageSize?: number; includeDrafts?: boolean } & Omit<
+    ReportRange,
+    "search" | "includeDrafts"
+  >,
+  signal?: AbortSignal,
+): Promise<BillingLedgerPageResult> {
+  const q = new URLSearchParams();
+  const search = params.search.trim();
+  if (search.length >= 2) q.set("search", search);
+  if (params.from) q.set("from", params.from);
+  if (params.to) q.set("to", params.to);
+  if (params.outletId) q.set("outletId", params.outletId);
+  if (params.patientId) q.set("patientId", params.patientId);
+  if (params.includeDrafts) q.set("includeDrafts", "true");
+  q.set("page", String(params.page ?? 1));
+  q.set("pageSize", String(params.pageSize ?? 10));
+  const res = await apiFetch(`/api/v1/reports/billing-ledger/page?${q}`, { signal });
   return res.json();
 }
 
@@ -43,6 +73,7 @@ function reportQuery(range: ReportRange = {}) {
   if (range.outletId) params.set("outletId", range.outletId);
   if (range.patientId) params.set("patientId", range.patientId);
   if (range.search && range.search.trim().length >= 2) params.set("search", range.search.trim());
+  if (range.includeDrafts) params.set("includeDrafts", "true");
   return params.size ? `?${params}` : "";
 }
 

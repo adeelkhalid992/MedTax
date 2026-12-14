@@ -12,6 +12,7 @@ export type PatientSearchComboboxProps = {
   onSelect: (patient: Patient | null) => void;
   inputId?: string;
   inputRef?: React.RefObject<HTMLInputElement | null>;
+  label?: string;
   enableInlineRegister?: boolean;
   onRequestRegisterDialog?: (prefillName: string) => void;
 };
@@ -31,6 +32,7 @@ export function PatientSearchCombobox({
   onSelect,
   inputId,
   inputRef: externalInputRef,
+  label = "Patient",
   enableInlineRegister = false,
   onRequestRegisterDialog,
 }: PatientSearchComboboxProps) {
@@ -98,7 +100,7 @@ export function PatientSearchCombobox({
 
   return (
     <div className="grid gap-2">
-      <Label htmlFor={searchId}>Patient</Label>
+      <Label htmlFor={searchId}>{label}</Label>
       <div className="relative">
         <Input
           ref={inputRef}

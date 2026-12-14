@@ -2,7 +2,20 @@
 
 ## [Unreleased]
 
+### Changed
+- **Invoice lookup** — debounced search with request cancellation, paged API (`billing-ledger/page`), infinite scroll (10 per page), match count summary
+- **Recent + lookup** — side-by-side collapsible panels on Billing; both collapsed by default
+- **Invoice preview** — right column spans patient + services height; create actions below line grid
+- **Service lines footer** — sticky totals (items, quantity, amount) when at least one valid line exists
+- **Billing layout** — full content width on Billing tab; service lines table scrolls after five rows
+- **Outlet/catalog selects** — show outlet/service name in trigger (not raw id)
+- **New invoice UI** — three-step layout (patient, services table, sticky review panel) aligned with operations mockup; split into `NewInvoicePage`, step components, and `useNewInvoicePage`
+- **Recent invoices** — compact list rows; date range uses Pakistan business calendar (`todayInPakistan`)
+
 ### Added
+- **Save draft** — persist invoice as `DRAFT-*`, edit later, **Create invoice** finalizes and queues FBR/PRA
+- **Draft invoices** side panel + **Draft** badge in invoice lookup; resume edit from list or `#billing?draft={id}`
+- Draft API: `POST/PUT/DELETE /api/v1/billings/.../draft`, `POST …/finalize`, `GET …/drafts/page`
 - Billing create API client
 - Billing entry form with patient search, Punjab tax preview, FBR queue option
 - Client-side totals aligned with `BillingCalculations`

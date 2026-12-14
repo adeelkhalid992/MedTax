@@ -38,6 +38,7 @@ export function buildDailyRevenueSeries(
 ): DailyRevenuePoint[] {
   const totals = new Map<string, number>();
   for (const row of rows) {
+    if (!row.invoiceDate) continue;
     totals.set(row.invoiceDate, (totals.get(row.invoiceDate) ?? 0) + row.grandTotal);
   }
 

@@ -3,11 +3,11 @@ using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace MedTax.IntegrationTests;
 
-public sealed class AuthRequiredTests : IClassFixture<WebApplicationFactory<Program>>
+public sealed class AuthRequiredTests : IClassFixture<MedTaxWebApplicationFactory>
 {
     private readonly HttpClient _client;
 
-    public AuthRequiredTests(WebApplicationFactory<Program> factory) => _client = factory.CreateClient();
+    public AuthRequiredTests(MedTaxWebApplicationFactory factory) => _client = factory.CreateClient();
 
     [Fact]
     public async Task Patients_returns_401_without_bearer_token()

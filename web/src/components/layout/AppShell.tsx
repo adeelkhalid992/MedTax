@@ -31,7 +31,7 @@ export function AppShell({ tab, admin, onNavigate, onLogoutRequest, children }: 
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const mainWidthClass =
-    tab === "dashboard"
+    tab === "dashboard" || tab === "billing"
       ? "max-w-screen-2xl"
       : "max-w-7xl";
 
@@ -70,7 +70,7 @@ export function AppShell({ tab, admin, onNavigate, onLogoutRequest, children }: 
         </header>
 
         <main className={cn("mx-auto w-full flex-1 px-4 py-6 lg:px-8", mainWidthClass)}>
-          {tab !== "dashboard" ? (
+          {tab !== "dashboard" && tab !== "billing" ? (
             <div className="mb-6 hidden lg:block">
               <h2 className="text-2xl font-semibold tracking-tight">{TAB_TITLES[tab]}</h2>
             </div>

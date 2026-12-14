@@ -4,11 +4,11 @@ using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace MedTax.IntegrationTests;
 
-public sealed class TenantLoginTests : IClassFixture<WebApplicationFactory<Program>>
+public sealed class TenantLoginTests : IClassFixture<MedTaxWebApplicationFactory>
 {
     private readonly HttpClient _client;
 
-    public TenantLoginTests(WebApplicationFactory<Program> factory) => _client = factory.CreateClient();
+    public TenantLoginTests(MedTaxWebApplicationFactory factory) => _client = factory.CreateClient();
 
     [Fact]
     public async Task Login_with_valid_tenant_user_returns_token()

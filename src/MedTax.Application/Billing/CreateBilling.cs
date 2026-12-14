@@ -1,4 +1,3 @@
-using System.Text.Json;
 using FluentValidation;
 using MedTax.Application.Abstractions.Persistence;
 using MedTax.Domain.Entities;
@@ -39,32 +38,10 @@ public sealed class CreateBillingHandler(
 
         var inputs = command.Lines.Select(l => new BillingLineInput(l.Description, l.Quantity, l.Rate, l.HsCode, l.LineType)).ToList();
         var (subtotal, tax, grand) = BillingCalculations.Compute(inputs, patient.Province);
-        var taxRate = BillingCalculations.ProvincialTaxRatePercent(patient.Province);
-
-        var lines = new List<BillingLine>();
-        for (var i = 0; i < inputs.Count; i++)
-        {
-            var input = inputs[i];
-            var amount = FieldNormalizer.RoundInvoiceMoney(input.Rate * input.Quantity);
-            var lineTax = taxRate > 0 && amount >= FieldLimits.MinConsultationPraPunjab
-                ? FieldNormalizer.RoundInvoiceMoney(amount * taxRate / 100m)
-                : 0m;
-            lines.Add(new BillingLine
-            {
-                Id = Guid.NewGuid(),
-                Description = input.Description,
-                Quantity = input.Quantity,
-                Rate = input.Rate,
-                Amount = amount,
-                TaxRatePercent = lineTax > 0 ? taxRate : 0,
-                TaxAmount = lineTax,
-                HsCode = input.HsCode ?? "998314", // default services HS placeholder — replace per catalog
-                LineType = input.LineType,
-            });
-        }
+        var lines = BillingLineFactory.BuildLines(inputs, patient.Province);
 
         var fiscalStatus = BillingCalculations.RequiresFbrPosting(grand)
-            ? (command.SubmitToFbr ? FiscalStatus.Pending : FiscalStatus.Pending)
+            ? FiscalStatus.Pending
             : FiscalStatus.NotRequired;
 
         var billing = new BillingInvoice
@@ -79,23 +56,23 @@ public sealed class CreateBillingHandler(
             TaxAmount = tax,
             GrandTotal = grand,
             FiscalStatus = fiscalStatus,
+            LifecycleStatus = InvoiceLifecycleStatus.Finalized,
+            CreatedByUserId = tenantContext.UserId,
+            UpdatedByUserId = tenantContext.UserId,
+            UpdatedAtUtc = DateTime.UtcNow,
             Lines = lines,
         };
 
         var created = await billings.CreateAsync(billing, ct);
 
-        if (command.SubmitToFbr && fiscalStatus == FiscalStatus.Pending)
-        {
-            var payload = JsonSerializer.Serialize(new { BillingId = created.Id, TenantId = tenantId });
-            await outbox.EnqueueAsync(tenantId, "FiscalPost", payload, ct);
-        }
-
-        if (command.SubmitToProvincial && tax > 0
-            && patient.Province.Equals("Punjab", StringComparison.OrdinalIgnoreCase))
-        {
-            var payload = JsonSerializer.Serialize(new { BillingId = created.Id, TenantId = tenantId });
-            await outbox.EnqueueAsync(tenantId, "ProvincialPost", payload, ct);
-        }
+        await BillingFiscalEnqueue.EnqueueIfNeededAsync(
+            tenantId,
+            created,
+            patient.Province,
+            command.SubmitToFbr,
+            command.SubmitToProvincial,
+            outbox,
+            ct);
 
         return created;
     }

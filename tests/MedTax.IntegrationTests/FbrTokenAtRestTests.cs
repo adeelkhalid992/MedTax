@@ -6,12 +6,12 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace MedTax.IntegrationTests;
 
-public sealed class FbrTokenAtRestTests : IClassFixture<WebApplicationFactory<Program>>
+public sealed class FbrTokenAtRestTests : IClassFixture<MedTaxWebApplicationFactory>
 {
     private readonly HttpClient _client;
-    private readonly WebApplicationFactory<Program> _factory;
+    private readonly MedTaxWebApplicationFactory _factory;
 
-    public FbrTokenAtRestTests(WebApplicationFactory<Program> factory)
+    public FbrTokenAtRestTests(MedTaxWebApplicationFactory factory)
     {
         _factory = factory;
         _client = factory.CreateClient();

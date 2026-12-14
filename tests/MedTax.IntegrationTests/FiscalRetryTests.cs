@@ -11,12 +11,12 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace MedTax.IntegrationTests;
 
-public sealed class FiscalRetryTests : IClassFixture<WebApplicationFactory<Program>>
+public sealed class FiscalRetryTests : IClassFixture<MedTaxWebApplicationFactory>
 {
-    private readonly WebApplicationFactory<Program> _factory;
+    private readonly MedTaxWebApplicationFactory _factory;
     private readonly HttpClient _client;
 
-    public FiscalRetryTests(WebApplicationFactory<Program> factory)
+    public FiscalRetryTests(MedTaxWebApplicationFactory factory)
     {
         _factory = factory;
         _client = factory.CreateClient();
@@ -44,8 +44,11 @@ public sealed class FiscalRetryTests : IClassFixture<WebApplicationFactory<Progr
         {
             var outbox = scope.ServiceProvider.GetRequiredService<IOutboxRepository>();
             var fiscal = scope.ServiceProvider.GetRequiredService<ProcessFiscalPostHandler>();
-            var batch = await outbox.ClaimPendingAsync(10, CancellationToken.None);
-            var msg = Assert.Single(batch, m => m.MessageType == "FiscalPost");
+            var batch = await outbox.ClaimPendingAsync(50, CancellationToken.None);
+            var msg = Assert.Single(
+                batch,
+                m => m.MessageType == "FiscalPost"
+                    && m.Payload.Contains(billingId.ToString(), StringComparison.OrdinalIgnoreCase));
             await fiscal.HandleAsync(InMemorySeed.DemoTenantId, billingId, CancellationToken.None);
             await outbox.MarkCompletedAsync(msg.Id, CancellationToken.None);
         }
